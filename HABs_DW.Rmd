@@ -1,0 +1,1777 @@
+---
+title: "Random Forest Code Examples"
+author: "Michael Pennino"
+date: "11/5/2020"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+
+# Import LAGOS Data
+```{r}
+library(plotmo)
+library(pdp)
+library(ggplot2)
+library(gridExtra)
+library(randomForest)
+library(data.table)
+library(ranger)
+library(dplyr)
+library(mapview)
+library(USAboundaries)
+library(viridis)
+library(RColorBrewer)
+library(fst)
+#library(tidyverse)
+#library(abcrf)
+#library(rpart)
+#library(rpart.plot)
+
+l_dir = "C:/Users/MPennino/OneDrive - Environmental Protection Agency (EPA)/Projects/Collaborations/P_Explorer/Data/"
+
+
+############### READING IN DATA ###############
+
+## Reading in data
+#TP_Data = read.csv(paste0(l_dir,"LAGOS_Data_Full.csv"))
+TP_Data_ = read.csv(paste0(l_dir,"LAGOS_Data_Reduced.csv"))
+
+# Save as fst
+# write_fst(TP_Data, paste0(l_dir,"LAGOS_Data_Full.fst"),
+#           compress = 50, uniform_encoding = TRUE)
+TP_Data = read_fst(paste0(l_dir,"LAGOS_Data_Full.fst"))
+
+
+TP_Data$HU2 = as.factor(TP_Data$HU2)
+TP_Data$HU8 = as.factor(TP_Data$HU8)
+
+############### CREATING FORMULA FOR FUNCTION CALL ###############
+
+## Column names
+colnames(TP_Data)
+
+## Specifying columns of interest to model TP
+Col_Ind = c(2, # SiteID
+  31, ## Log TP
+  5,12:13,15,19:21,23,115,117,118,119, ## IWS/lake characteristics
+  120:121,126,130:131,136:139, ## NLCD land use
+  140:143,153:157,
+  167:171,181:185,195:199,209:213,
+  223:227,237:241,251:255,265:269,
+  279:283,293:297,307:311,321:325,
+  335:337,342:343,348:349,
+  399,403:409,412,414,417,419,421,424:425,427:428, ## N Inventory
+  430:432,434,436:437,440:441,443,445:446,448:449) ## P Inventory
+
+## This code creates a formula object (Y ~ X1+X2+...)
+F_Red = as.formula(
+  paste(
+    paste0('`LogTP`'),
+    paste(
+      paste0('`',
+             colnames(TP_Data)[Col_Ind][-1],
+             '`'),
+      collapse="+"),
+    sep="~"))
+
+
+
+#****************************************************************************
+
+## Removing observations with missing TP
+TP_Data2 = TP_Data[!is.na(TP_Data$LogTP),]
+
+## Imputing missing data with column medians 
+#TP_Data_rfr = na.roughfix(TP_Data_rfr[,Col_Ind])
+TP_Data2 = na.roughfix(TP_Data2[,Col_Ind])
+
+## !!!!!!!! Subsetting dataset !!!!!!!!!!!!!!!!!!!!!!
+# **** COMMENT THIS OUT WHEN NOT TESTING THE DATA !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+TP_Data2 = TP_Data2[1:1000,] # for testing the model (comment this out when ready)
+# !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+
+
+# Make a response class (arbitrarily choosing 3 as threshold)
+TP_Data2$TP.class = ifelse(TP_Data2$LogTP >=3,1,0)
+
+# Remove SiteID
+TP_Data3 = subset(TP_Data2, select = -c(LAGOS_Lake_ID))
+
+# Assign datasets for RF classification and regression modeling
+TP_Data_rfr = TP_Data3
+TP_Data_rfc = TP_Data_rfr
+#****************************************************************
+
+# Make a response class (arbitrarily choosing 3 as threshold)
+TP_Data_rfc$TP.class = ifelse(TP_Data_rfc$LogTP >=3,1,0)
+
+# Remove LogTP
+TP_Data_rfc = subset(TP_Data_rfc, select=-c(LogTP))
+
+# Remove TP.class
+TP_Data_rfr = subset(TP_Data_rfr, select=-c(TP.class))
+
+#******************************************************************
+
+
+
+
+```
+
+# Import HUC8
+```{r}
+
+library(sf)
+library(raster)
+c_dir = "C:/Users/MPennino/OneDrive - Environmental Protection Agency (EPA)/ArcGIS/Boundaries/HUC/HUC8_CONUS/"
+
+huc8 = st_read(paste0(c_dir,'HUC8_US.shp'))
+
+crs(huc8)
+huc8 <- st_transform(huc8, CRS("+init=epsg:26978"))
+crs(huc8)
+
+
+```
+
+
+# Import State Boundaries
+```{r}
+# States Shapefiles
+states_sf =  us_states() # from USAboundaries package
+
+states_sf = states_sf[states_sf$name !='Alaska' & 
+                      states_sf$name !='Hawaii' &
+                      states_sf$name !='Puerto Rico',]
+
+NE = states_sf[states_sf$name == 'Minnesota' | 
+              states_sf$name == 'Wisconsin' | 
+                states_sf$name == 'Iowa' |
+                states_sf$name == 'Michigan' |
+                states_sf$name == 'Illinois' |
+                states_sf$name == 'Indiana' |
+                states_sf$name == 'Ohio' |
+                states_sf$name == 'New York' |
+                states_sf$name == 'Pennsylvania' |
+                states_sf$name == 'connecticut' |
+                states_sf$name == 'Vermont' |
+                states_sf$name == 'Massachusetts' |
+                states_sf$name == 'New Hampshire',]
+
+
+# Dissolve the NE States Boundaries together into one polygon
+NE_union = st_union(NE)
+states_union = st_union(states_sf)
+
+mapview(NE_union)
+
+```
+
+# Import Chl-a dataset
+```{r}
+
+dir_habs = "C:/Users/MPennino/OneDrive - Environmental Protection Agency (EPA)/Projects/StRAPs/StRAP4/SSWR.404.2_HABs_DW/HABs_Risk/"
+
+chla = read.csv(paste0(dir_habs,"Chla_Inputs_Normalized_sbfjsg.csv"))
+
+```
+
+
+# RFR Ranger Chla
+* Random Forest Regression Model
+```{r}
+
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# TRAINING TESTING SPLIT (for cross validation)
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# This is currently set up only for "1-fold" cross validation
+# Would need to add a for-loop and run the model multiple times (e.g. 10 times for a "10-fold" cross validation)
+
+# Using the same dataset as above
+set.seed(12)
+# Subsetting Test set (10% of Data Set)
+
+# Chl-a dataset
+chla_sub = chla[,c('logchl_A','NTL','PTL')]
+chla_sub[chla_sub == '#DIV/0!'] <- NA # remove "#DIV/0!"
+chla_sub = as.data.frame(na.omit(chla_sub)) # remove NA
+
+# Convert all variables to numeric
+chla_sub <- chla_sub %>% mutate_at(c('logchl_A', 'NTL', 'PTL'), as.numeric) %>% as.data.frame()
+
+attr(chla_sub, "ATT") <- NULL
+
+ind_test1 <- sample(nrow(chla_sub), round(nrow(chla_sub)*0.1))
+tester1 = chla_sub[ind_test1, ]
+trainer1 = chla_sub[-ind_test1,]
+
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Running the Model
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+## Specifying parameters
+ntree = 1000
+m.try = 81
+sample.frac = 0.6
+min.node = 16
+
+
+# Chla Dataset
+
+
+start_time <- Sys.time()
+rfr_ranger = ranger(logchl_A ~ .,   # formula=F_Red,
+             data=trainer1,  # TP_Data_rfr <-use if not doing cross validation
+             num.trees=ntree,
+             #mtry=m.try,
+             #sample.fraction=sample.frac,
+             #min.node.size=min.node,
+             importance='impurity')
+end_time <- Sys.time(); end_time - start_time
+
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Model Uncertainty & Bias v1 (using Ranger functions)
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+# R-squared
+rfr_ranger$r.squared # 0.6618997
+
+# Prediction Error
+rfr_ranger$prediction.error # 0.2716013
+
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Model Uncertainty & Bias (with cross-validation)
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+# function to get r-squared
+r2 <- function(y, pred) {
+  1 - var(y - pred) / var(y)  
+}
+
+#*****************************
+# R2 Testing Set
+yobs <- tester1$logchl_A  # Viol.Conc for other dataset
+ypred = predict(rfr_ranger, data =tester1)
+r2_out = r2(yobs,ypred$predictions) 
+r2_out # 0.6373385
+
+# R2 Training Set
+yobs <- trainer1$logchl_A  # Viol.Conc for other dataset
+ypred = predict(rfr_ranger, data =trainer1)
+r2_out = r2(yobs,ypred$predictions) 
+r2_out # 0.8810671
+
+#*****************************
+# Root Mean Squared Error (RMSE) Training Dataset
+yobs <- tester1$logchl_A # Viol.Conc for other dataset
+ypred = predict(rfr_ranger,data = tester1)
+rmse = sqrt(mean((ypred$predictions - yobs)^2))
+rmse # 0.5552267
+
+#*****************************
+# Mean Bias
+yobs <- tester1$logchl_A # Viol.Conc for other dataset
+ypred = predict(rfr_ranger,data = tester1 )
+bias = ( sum(ypred$predictions) - sum(yobs)) / length(yobs) 
+bias # 0.00627016
+
+#*****************************
+# Variance (standard deviation of the error (which is pred-obs))
+yobs <- tester1$logchl_A # Viol.Conc for other dataset
+ypred = predict(rfr_ranger,data = tester1)
+var = sd(ypred$predictions - yobs)
+var # 0.5579883
+
+#*****************************
+# Observed vs. Predicted
+
+yobs <- tester1$logchl_A # Viol.Conc for other dataset
+ypred = predict(rfr_ranger,data = tester1)
+tempDF = data.frame(yobs, ypred$predictions)
+
+plot(tempDF$yobs, tempDF$ypred, main='RF',ylim=c(0,3),xlim=c(0,3))
+abline(lm(tempDF$ypred~tempDF$yobs))
+abline(a=0,b=1,col='red')
+m1 = lm(tempDF$ypred~tempDF$yobs)
+summary(m1)
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Variable Importance
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+imprtnce = as.data.frame(importance(rfr_ranger))
+names(imprtnce)[1] = "PercIncMSE" 
+setDT(imprtnce, keep.rownames = TRUE)[]
+imprtnce = imprtnce[,1:2]
+names(imprtnce)[1] = "Variable.Name"
+imprtnce2 = imprtnce[order(-imprtnce$PercIncMSE),]
+imprtnce2 = imprtnce2[1:10,] # Select top 10
+imprtnce2 = imprtnce2[order(imprtnce2$PercIncMSE),] # sort again
+
+# Mannually select to color categories (these currently arbitrarily chosen)
+mypal = c('green','green','green','blue','blue',
+          'green','blue','yellow','red','green')  
+mypal = rev(mypal)
+
+# set order for labels (prevent default alphabetical order)
+imprtnce2$Variable.Name <- 
+  factor(imprtnce2$Variable.Name, 
+         levels = imprtnce2$Variable.Name)
+
+ggplot(data=imprtnce2, aes(x=Variable.Name, y=PercIncMSE,fill=Variable.Name))+
+  geom_bar(stat="identity")+
+  labs(x=" ", y="% Increase in MSE")+
+  scale_fill_manual(values = mypal)+
+  theme(axis.title=element_text(size=15))+
+  theme(axis.text=element_text(size=15))+
+  #scale_y_continuous(breaks= seq(0, 25, by=5),limits = c(0,25))+
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.line = element_line(colour = "black"))+ #+# add axis lines
+  guides(fill=FALSE) + # removes legend
+  coord_flip()
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Partial Dependence Plots
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+# DF = dataframe with response variable and all predictor variables (which was used when training the RF model)
+
+ylabel = "Concentration (mg/L)"
+
+# Code for partial dependence plots (4 separate plots in this example)
+
+par.p1 <- partial(rfr_ranger, train = TP_Data_rfr,
+                    pred.var='MaxDepth', chull= T)
+p1 <- autoplot(par.p1, contour = TRUE, 
+              ylab=ylabel, xlab='MaxDepth')+theme_bw()
+
+par.p2 <- partial(rfr_ranger, train = TP_Data_rfr, 
+                    pred.var='Year', chull= T)
+p2 <- autoplot(par.p2, contour = TRUE, 
+              ylab=ylabel, xlab='Year')+theme_bw()
+
+par.p3 <- partial(rfr_ranger, train = TP_Data_rfr,
+                    pred.var='P_Deposition.1', chull= T)
+p3 <- autoplot(par.p3, contour = TRUE, 
+              ylab=ylabel, xlab='P_Deposition.1')+theme_bw()
+
+par.p4 <- partial(rfr_ranger, train = TP_Data_rfr,
+                    pred.var='iws_ha', chull= T)
+p4 <- autoplot(par.p4, contour = TRUE, 
+              ylab=ylabel, xlab='iws_ha')+theme_bw()
+
+# Puts all the plots together
+grid.arrange(p1,p2,p3,p4, nrow=2,ncol=2)
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Model Predictions
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+NEWDATA = subset(TP_Data2, select = -c(TP.class,logchl_A)) # Viol.Conc or logchl_A, Should use completely new dataset
+
+predictions = predict(rfr_ranger, data = NEWDATA) #
+
+pred1 = as.data.frame(predictions$predictions) # Convert Predicted output to dataframe
+names(pred1)[1] = "Pred.logchl_A" # Change Name of Prediction Field
+pred1$LAGOS_Lake_ID = TP_Data2$LAGOS_Lake_ID  # Adds SITEID to Predictions (assuming rows haven't changed)
+pred1 = pred1[,c("LAGOS_Lake_ID","Pred.logchl_A")]
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Map Predictions
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+# Summarize by HUC
+pred2 = merge(pred1,
+              TP_Data[,c('LAGOS_Lake_ID','HU8','HU2')],
+              by='LAGOS_Lake_ID')
+
+
+# Mean concentration by HUC
+pred3 = pred2 %>% group_by(HU8) %>% summarize(mean_TP = mean(Pred.logchl_A))
+
+# Put leading zeros back on TP dataset
+pred3$HUC8 = formatC(as.numeric(as.character(pred3$HU8)), width = 8, format = "d",flag = "0") # add zero in front of any 
+
+# Merge on Spatial Data (HUC8)
+pred4 = merge(pred3,huc8[c('HUC8','AREASQKM','geometry')],by="HUC8",all.x=T)
+pred4 <- st_as_sf(pred4) # added this because the above didn't retain geometry
+
+
+mapview(pred4,zcol="mean_TP")
+
+# FINAL Static Plot
+ggplot() +
+  geom_sf(data = NE, color = "black") +
+  geom_sf(pred4, 
+          mapping = aes(fill=mean_TP),colour=NA)+
+  scale_fill_viridis(option="viridis",name="mean_TP")+
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.text = element_blank())+ # remove axis text
+  theme(axis.ticks = element_blank()) # remove axis text
+
+
+```
+
+# Import PWS Location
+```{r}
+
+dir_pws = "C:/Users/MPennino/OneDrive - Environmental Protection Agency (EPA)/Projects/SDWIS/"
+
+pws_latlon = read.csv(paste0(dir_pws,"Location_Data/PWS_Location_A_I_2022Q3.csv"))
+
+dim(pws_latlon) # 383529      8
+
+length(unique(pws_latlon$PWSID)) # 383529
+
+```
+
+#*****
+
+# Mapping
+```{r}
+
+library(sf)
+library(raster)
+library(USA.state.boundaries)
+library(ggplot2)
+library(RColorBrewer)
+library(viridis)
+library(dplyr)
+
+chla_dw = st_read("D:/ArcGIS/StRAP/StRAP4/HABs/DW_Lakes_Chla_predictions.shp")
+
+chla_dw <- st_transform(chla_dw, CRS("+init=epsg:26978"))
+projection(chla_dw)
+
+
+states_sf = st_as_sf(state_boundaries_wgs84)
+states_sf <- st_transform(states_sf, CRS("+init=epsg:26978"))
+states_conus = states_sf[states_sf$NAME !='Alaska' &
+                           states_sf$NAME !='Hawaii' &
+                           states_sf$NAME !='Puerto Rico' &
+                          states_sf$NAME != 'U.S. Virgin Islands' &
+                           states_sf$TYPE == 'Land',]
+states_boundary = st_union(states_conus)
+
+chla_dw2 <- chla_dw %>%
+  mutate(Chla_Sev = case_when(
+    Ch_1207<=2 ~ "Oligotrophic (0 - 2 ug/L)",
+    Ch_1207>2 & Ch_1207<=7 ~ "Mesotrophic (2 - 7 ug/L)",
+    Ch_1207>7 & Ch_1207<=30 ~ "Eutrophic (7 - 30 ug/L)",
+    Ch_1207>30 ~"Hypereutrophic (>30 ug/L)"
+  ))
+
+
+
+ggplot() +
+  geom_sf(data = subset(chla_dw2,!is.na(Chla_Sev)), 
+          mapping = aes(color=Chla_Sev)) +
+  scale_color_manual(values=c("Oligotrophic (0 - 2 ug/L)"="#FFFFB2", 
+                              "Mesotrophic (2 - 7 ug/L)"="#FECC5C", 
+                              "Eutrophic (7 - 30 ug/L)"="#FD8D3C", 
+                              "Hypereutrophic (>30 ug/L)"="#E31A1C"),
+                     name=expression(paste("Trophic state from chlorophyll-", 
+                                           italic("a"), " benchmarks")), 
+                     limits = c("Oligotrophic (0 - 2 ug/L)", 
+                                "Mesotrophic (2 - 7 ug/L)", 
+                                "Eutrophic (7 - 30 ug/L)", 
+                                "Hypereutrophic (>30 ug/L)"))+
+  #scale_color_continuous(type="viridis",option="C")+
+  #scale_color_continuous(type="heat")+
+  #scale_fill_viridis(option = "C") +
+  #scale_color_brewer(palette ="YlOrRd" )+
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.text = element_blank())+ # remove axis text
+  theme(axis.ticks = element_blank())+ # remove axis text
+  theme(plot.title = element_text(hjust=0.5))+
+  #ggtitle(TITLE)+
+  guides(fill=guide_legend(title="2012-07, Chl-a (ug/L)"))+
+  geom_sf(data=states_conus,fill=NA,
+          color='black') # size=0.5
+
+```
+
+
+
+#*****
+# RFR with Ranger function
+* Random Forest Regression Model
+```{r}
+
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# TRAINING TESTING SPLIT (for cross validation)
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# This is currently set up only for "1-fold" cross validation
+# Would need to add a for-loop and run the model multiple times (e.g. 10 times for a "10-fold" cross validation)
+
+# Using the same dataset as above
+set.seed(12)
+# Subsetting Test set (10% of Data Set)
+
+# TP Dataset
+ind_test1 <- sample(nrow(TP_Data_rfr), round(nrow(TP_Data_rfr)*0.1))
+tester1 = TP_Data_rfr[ind_test1, ]
+trainer1 = TP_Data_rfr[-ind_test1,]
+
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Running the Model
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+## Specifying parameters
+ntree = 1000
+m.try = 81
+sample.frac = 0.6
+min.node = 16
+
+# Fitting a random forest
+start_time <- Sys.time()
+rfr_ranger = ranger(LogTP ~ .,   # formula=F_Red,
+             data=trainer1,  # TP_Data_rfr <-use if not doing cross validation
+             num.trees=ntree,
+             #mtry=m.try,
+             #sample.fraction=sample.frac,
+             #min.node.size=min.node,
+             importance='impurity')
+end_time <- Sys.time(); end_time - start_time
+Time difference of 4.467506  secs (1000 rows)
+Time difference of 10.84564 secs (5000 rows)
+
+
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Model Uncertainty & Bias v1 (using Ranger functions)
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+# R-squared
+rfr_ranger$r.squared # 0.6618997
+
+# Prediction Error
+rfr_ranger$prediction.error # 0.2716013
+
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Model Uncertainty & Bias (with cross-validation)
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+# function to get r-squared
+r2 <- function(y, pred) {
+  1 - var(y - pred) / var(y)  
+}
+
+#*****************************
+# R2 Testing Set
+yobs <- tester1$LogTP  # Viol.Conc for other dataset
+ypred = predict(rfr_ranger, data =tester1)
+r2_out = r2(yobs,ypred$predictions) 
+r2_out # 0.6373385
+
+# R2 Training Set
+yobs <- trainer1$LogTP  # Viol.Conc for other dataset
+ypred = predict(rfr_ranger, data =trainer1)
+r2_out = r2(yobs,ypred$predictions) 
+r2_out # 0.8810671
+
+#*****************************
+# Root Mean Squared Error (RMSE) Training Dataset
+yobs <- tester1$LogTP # Viol.Conc for other dataset
+ypred = predict(rfr_ranger,data = tester1)
+rmse = sqrt(mean((ypred$predictions - yobs)^2))
+rmse # 0.5552267
+
+#*****************************
+# Mean Bias
+yobs <- tester1$LogTP # Viol.Conc for other dataset
+ypred = predict(rfr_ranger,data = tester1 )
+bias = ( sum(ypred$predictions) - sum(yobs)) / length(yobs) 
+bias # 0.00627016
+
+#*****************************
+# Variance (standard deviation of the error (which is pred-obs))
+yobs <- tester1$LogTP # Viol.Conc for other dataset
+ypred = predict(rfr_ranger,data = tester1)
+var = sd(ypred$predictions - yobs)
+var # 0.5579883
+
+#*****************************
+# Observed vs. Predicted
+
+yobs <- tester1$LogTP # Viol.Conc for other dataset
+ypred = predict(rfr_ranger,data = tester1)
+tempDF = data.frame(yobs, ypred$predictions)
+
+plot(tempDF$yobs, tempDF$ypred, main='RF')
+abline(lm(tempDF$ypred~tempDF$yobs))
+abline(1,1,col='red')
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Variable Importance
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+imprtnce = as.data.frame(importance(rfr_ranger))
+names(imprtnce)[1] = "PercIncMSE" 
+setDT(imprtnce, keep.rownames = TRUE)[]
+imprtnce = imprtnce[,1:2]
+names(imprtnce)[1] = "Variable.Name"
+imprtnce2 = imprtnce[order(-imprtnce$PercIncMSE),]
+imprtnce2 = imprtnce2[1:10,] # Select top 10
+imprtnce2 = imprtnce2[order(imprtnce2$PercIncMSE),] # sort again
+
+# Mannually select to color categories (these currently arbitrarily chosen)
+mypal = c('green','green','green','blue','blue',
+          'green','blue','yellow','red','green')  
+mypal = rev(mypal)
+
+# set order for labels (prevent default alphabetical order)
+imprtnce2$Variable.Name <- 
+  factor(imprtnce2$Variable.Name, 
+         levels = imprtnce2$Variable.Name)
+
+ggplot(data=imprtnce2, aes(x=Variable.Name, y=PercIncMSE,fill=Variable.Name))+
+  geom_bar(stat="identity")+
+  labs(x=" ", y="% Increase in MSE")+
+  scale_fill_manual(values = mypal)+
+  theme(axis.title=element_text(size=15))+
+  theme(axis.text=element_text(size=15))+
+  #scale_y_continuous(breaks= seq(0, 25, by=5),limits = c(0,25))+
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.line = element_line(colour = "black"))+ #+# add axis lines
+  guides(fill=FALSE) + # removes legend
+  coord_flip()
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Partial Dependence Plots
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+# DF = dataframe with response variable and all predictor variables (which was used when training the RF model)
+
+ylabel = "Concentration (mg/L)"
+
+# Code for partial dependence plots (4 separate plots in this example)
+
+par.p1 <- partial(rfr_ranger, train = TP_Data_rfr,
+                    pred.var='MaxDepth', chull= T)
+p1 <- autoplot(par.p1, contour = TRUE, 
+              ylab=ylabel, xlab='MaxDepth')+theme_bw()
+
+par.p2 <- partial(rfr_ranger, train = TP_Data_rfr, 
+                    pred.var='Year', chull= T)
+p2 <- autoplot(par.p2, contour = TRUE, 
+              ylab=ylabel, xlab='Year')+theme_bw()
+
+par.p3 <- partial(rfr_ranger, train = TP_Data_rfr,
+                    pred.var='P_Deposition.1', chull= T)
+p3 <- autoplot(par.p3, contour = TRUE, 
+              ylab=ylabel, xlab='P_Deposition.1')+theme_bw()
+
+par.p4 <- partial(rfr_ranger, train = TP_Data_rfr,
+                    pred.var='iws_ha', chull= T)
+p4 <- autoplot(par.p4, contour = TRUE, 
+              ylab=ylabel, xlab='iws_ha')+theme_bw()
+
+# Puts all the plots together
+grid.arrange(p1,p2,p3,p4, nrow=2,ncol=2)
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Model Predictions
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+NEWDATA = subset(TP_Data2, select = -c(TP.class,LogTP)) # Viol.Conc or LogTP, Should use completely new dataset
+
+predictions = predict(rfr_ranger, data = NEWDATA) #
+
+pred1 = as.data.frame(predictions$predictions) # Convert Predicted output to dataframe
+names(pred1)[1] = "Pred.LogTP" # Change Name of Prediction Field
+pred1$LAGOS_Lake_ID = TP_Data2$LAGOS_Lake_ID  # Adds SITEID to Predictions (assuming rows haven't changed)
+pred1 = pred1[,c("LAGOS_Lake_ID","Pred.LogTP")]
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Map Predictions
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+# Summarize by HUC
+pred2 = merge(pred1,
+              TP_Data[,c('LAGOS_Lake_ID','HU8','HU2')],
+              by='LAGOS_Lake_ID')
+
+
+# Mean concentration by HUC
+pred3 = pred2 %>% group_by(HU8) %>% summarize(mean_TP = mean(Pred.LogTP))
+
+# Put leading zeros back on TP dataset
+pred3$HUC8 = formatC(as.numeric(as.character(pred3$HU8)), width = 8, format = "d",flag = "0") # add zero in front of any 
+
+# Merge on Spatial Data (HUC8)
+pred4 = merge(pred3,huc8[c('HUC8','AREASQKM','geometry')],by="HUC8",all.x=T)
+pred4 <- st_as_sf(pred4) # added this because the above didn't retain geometry
+
+
+mapview(pred4,zcol="mean_TP")
+
+# FINAL Static Plot
+ggplot() +
+  geom_sf(data = NE, color = "black") +
+  geom_sf(pred4, 
+          mapping = aes(fill=mean_TP),colour=NA)+
+  scale_fill_viridis(option="viridis",name="mean_TP")+
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.text = element_blank())+ # remove axis text
+  theme(axis.ticks = element_blank()) # remove axis text
+
+
+```
+
+# RFC with Ranger function
+* Random Forest Classification Model
+```{r}
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# TRAINING TESTING SPLIT
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+# Using the same dataset as above
+
+set.seed(12)
+ind_test2 <- sample(nrow(TP_Data_rfc), round(nrow(TP_Data_rfc)*0.1))
+tester2 = TP_Data_rfc[ind_test2, ]
+trainer2 = TP_Data_rfc[-ind_test2,]
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Running the Model
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+# For RF Classification model (change the response variable to a factor (e.g. 1’s or 0’s)
+
+
+## Specifying parameters
+ntree = 1000
+m.try = 81
+sample.frac = 0.6
+min.node = 16
+
+## Fitting a random forest
+start_time <- Sys.time()
+rfc_ranger = ranger(as.factor(TP.class)   ~ .,   # formula=F_Red,
+             data=trainer2,
+             num.trees=ntree,
+             #mtry=m.try,
+             #sample.fraction=sample.frac,
+             #min.node.size=min.node,
+             importance='impurity')
+end_time <- Sys.time(); end_time - start_time
+# Time difference of 1.808185 secs (1000 rows)
+# Time difference of 8.496455 secs (5000 rows)
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Model Uncertainty & Bias
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+#pcc =  Percent Correctly Classified
+#sens = Sensativity (% of positives correctly classified)
+#spec = Specificity (% of negatives correctly classified)
+
+yobs <- tester2$TP.class
+ypred = predict(rfc_ranger, data = tester2)
+n <- nrow(tester2)
+pcc  <- 100*sum(yobs == ypred$predictions) / n
+sens <- 100*sum(yobs == 1 & ypred$predictions == 1) / sum(yobs==1)
+spec <- 100*sum(yobs == 0 & ypred$predictions == 0) / sum(yobs==0)
+gmean = sqrt(sens*spec) # metric used if have an unbalanced dataset
+
+pcc # 85
+sens # 63.88889
+spec # 96.875
+gmean # 78.6717
+
+#***********************************************************************
+# Model evaluation: Area Under the Curve (AUC)
+
+#Function for AUC
+roc.area<-function(probp,prabs) {
+  presnt<-probp[prabs>.5];
+  abb<-probp[prabs<.5];
+  sumexc <- sapply(presnt, FUN = function(x,cc)(sum(as.numeric(x > cc)) + 0.5 * sum(as.numeric(x == cc))),cc=abb)
+  sum(sumexc)/(length(presnt)*length(abb));
+}
+
+# For Test Dataset
+cl_pred2 = predict(rfc_ranger, data = tester2) # , type='prob'
+#AUC = roc.area(cl_pred2[,2], tester2$TP.class) 
+AUC = roc.area(as.numeric(cl_pred2$predictions), tester2$TP.class) 
+AUC # 0.8038194
+
+
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Variable Importance
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+imprtnce = as.data.frame(importance(rfc_ranger))
+names(imprtnce)[1] = "PercIncMSE" 
+setDT(imprtnce, keep.rownames = TRUE)[]
+imprtnce = imprtnce[,1:2]
+names(imprtnce)[1] = "Variable.Name"
+imprtnce2 = imprtnce[order(-imprtnce$PercIncMSE),]
+imprtnce2 = imprtnce2[1:10,] # Select top 10
+imprtnce2 = imprtnce2[order(imprtnce2$PercIncMSE),] # sort again
+
+
+mypal = c('green','green','green','blue','blue',
+          'green','blue','yellow','red','green')  # depending on the classification of variable type
+mypal = rev(mypal)
+
+# set order for labels (prevent default alphabetical order)
+imprtnce2$Variable.Name <- 
+  factor(imprtnce2$Variable.Name, 
+         levels = imprtnce2$Variable.Name)
+
+ggplot(data=imprtnce2, aes(x=Variable.Name, y=PercIncMSE,fill=Variable.Name))+
+  geom_bar(stat="identity")+
+  labs(x=" ", y="% increase Mean Sq. Error")+
+  scale_fill_manual(values = mypal)+
+  theme(axis.title=element_text(size=15))+
+  theme(axis.text=element_text(size=15))+
+  #scale_y_continuous(breaks= seq(0, 20, by=5),limits = c(0,20))+
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.line = element_line(colour = "black"))+ #+# add axis lines
+  guides(fill=FALSE) + # removes legend
+  #theme(plot.margin = margin(.2,.2,.2,.2, "cm"))+
+  coord_flip()
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Partial Dependence Plots
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+# DF = dataframe with response variable and all predictor variables (which was used when training the RF model)
+
+ylabel = "Predicted Probability"
+
+# Code for partial dependence plots (4 separate plots in this example)
+par.p1 <- partial(rfr_ranger, train = TP_Data_rfc, which.class=2,
+                    pred.var='MaxDepth', chull= T)
+p1 <- autoplot(par.p1, contour = TRUE, 
+              ylab=ylabel, xlab='MaxDepth')+theme_bw()
+
+par.p2 <- partial(rfr_ranger, train = TP_Data_rfc, which.class=2,
+                    pred.var='Year', chull= T)
+p2 <- autoplot(par.p2, contour = TRUE, 
+              ylab=ylabel, xlab='Year')+theme_bw()
+
+par.p3 <- partial(rfr_ranger, train = TP_Data_rfc, which.class=2,
+                    pred.var='P_Deposition.1', chull= T)
+p3 <- autoplot(par.p3, contour = TRUE, 
+              ylab=ylabel, xlab='P_Deposition.1')+theme_bw()
+
+par.p4 <- partial(rfr_ranger, train = TP_Data_rfc, which.class=2,
+                    pred.var='iws_ha', chull= T)
+p4 <- autoplot(par.p4, contour = TRUE, 
+              ylab=ylabel, xlab='iws_ha')+theme_bw()
+
+# Puts all the plots together
+grid.arrange(p1,p2,p3,p4, nrow=2,ncol=2)
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Model Predictions
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+NEWDATASET = subset(RFC_DATA, select = -c(TP.class,LogTP)) # Should use completely new dataset
+
+predictions = predict(rfc_ranger, newdata = NEWDATASET)
+pred2 = as.data.frame(predictions) # Convert Predicted output to dataframe
+names(pred2)[1] = "Pred.Viol.Class" # Change Name of Prediction Field
+pred1$LAGOS_Lake_ID = TP_Data2$LAGOS_Lake_ID  # Adds SITEID to Predictions (assuming rows haven't changed)
+pred1 = pred1[,c("LAGOS_Lake_ID","Pred.LogTP")]
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Map Predictions
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+# Summarize by HUC
+pred2 = merge(pred1,
+              TP_Data[,c('LAGOS_Lake_ID','HU8','HU2')],
+              by='LAGOS_Lake_ID')
+
+
+# Mean concentration by HUC
+pred3 = pred2 %>% group_by(HU8) %>% summarize(mean_TP = mean(Pred.LogTP))
+
+# Put leading zeros back on TP dataset
+pred3$HUC8 = formatC(as.numeric(as.character(pred3$HU8)), width = 8, format = "d",flag = "0") # add zero in front of any 
+
+# Merge on Spatial Data (HUC8)
+pred4 = merge(pred3,huc8[c('HUC8','AREASQKM','geometry')],by="HUC8",all.x=T)
+pred4 <- st_as_sf(pred4) # added this because the above didn't retain geometry
+
+
+mapview(pred4,zcol="mean_TP")
+
+# FINAL Static Plot
+ggplot() +
+  geom_sf(data = NE, color = "black") +
+  geom_sf(pred4, 
+          mapping = aes(fill=mean_TP),colour=NA)+
+  scale_fill_viridis(option="viridis",name="mean_TP")+
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.text = element_blank())+ # remove axis text
+  theme(axis.ticks = element_blank()) # remove axis text
+
+```
+
+# RFC with randomForest function
+```{r}
+
+set.seed(23)
+
+# Run the Model
+RFC_model = list()
+TRAINERS = list() # keep list of training sets used
+TESTERS = list() # keep list of testing sets used
+start_time <- Sys.time()
+for (i in 1:10){
+  # The next 5 lines of code are for balancing by random sampling of 0s
+  noviol = cl_SW2[cl_SW2$Viol.Class == 0,] # separate cats without viols
+  viol = cl_SW2[cl_SW2$Viol.Class > 0,] # separate cats with viols
+  noviol2 = noviol[sample(nrow(noviol), nrow(viol)), ]# random sample rows
+  sub = rbind(viol,noviol2) # Combine the data back together
+  #sub=sub[sample(nrow(sub)),]  # randomly change row order of dataframe
+
+  # append the 1 through 10 categories
+  temp = rep(c(1,2,3,4,5,6,7,8,9,10), ceiling(nrow(sub)/10))
+  #temp2 <- temp[sample(1:length(temp))] # shuffle the numbers
+  temp2 = temp # **  Comment out if switching back to old method
+  temp2 = temp2[1:nrow(sub)] # cut off any extra rows
+  sub$CV_category = temp2 # Add the category to the dataframe
+  sub=sub[sample(nrow(sub)),]  # randomly change row order of dataframe
+  
+
+  
+  # select out the 90% training & 10% test datasets based on CV_category
+  subtemp = sub[sub$CV_category != i,]
+  subtemp = subset(subtemp, select=-c(CV_category))
+  subtest = sub[sub$CV_category == i,]
+  subtest = subset(subtest, select=-c(CV_category))
+
+  TRAINERS[[i]] = subtemp
+  TESTERS[[i]] = subtest
+
+  # Run the model
+  cmin_ <- min(table(subtemp$Viol.Class))  
+  RFC_model[[i]] <- randomForest(as.factor(Viol.Class) ~ ., 
+                       data = subtemp, 
+                       importance=T, 
+                       ntree =1000,  # number of Trees
+                       strata = subtemp$Viol.Class,
+                       sampsize = rep(cmin_,2), # Balancing
+                       replace=TRUE)  
+}
+end_time <- Sys.time(); end_time - start_time
+# Time difference of 3.591884 secs
+
+
+#**********************************************************************
+# PREDICT ON TESTING DATASET
+#**********************************************************************
+pcc = c()
+sens = c()
+spec = c()
+for (i in 1:10){ 
+  yobs <- TESTERS[[i]]$Viol.Class
+  ypred = predict(RFC_model[[i]],newdata= TESTERS[[i]])
+  # ypred1 = predict(RFC_model[[i]],newdata= TESTERS[[i]], type="prob")[,2]
+  # ypred = ifelse(ypred1 > PROB,1,0)
+  n <- nrow(TESTERS[[i]])
+  pcc[i]  <- 100*sum(yobs == ypred) / n
+  sens[i] <- 100*sum(yobs == 1 & ypred == 1) / sum(yobs==1)
+  spec[i] <- 100*sum(yobs == 0 & ypred == 0) / sum(yobs==0)
+}
+mean(pcc) #  72.5
+mean(sens,na.rm=T) # 75
+mean(spec) # 70
+sqrt(mean(sens)*mean(spec))
+
+
+
+
+
+
+```
+
+# RFR with randomForest function
+```{r}
+
+sub = viol
+sub=sub[sample(nrow(sub)),]  # randomly change row order of dataframe
+sub$CV_category <- seq.int(nrow(sub)) # add row number sequence
+
+#*********************************************************
+# Run the Model
+RF_model = list()
+TRAINERS = list() # keep list of training sets used
+TESTERS = list() # keep list of testing sets used
+start_time <- Sys.time()
+for (i in 1:10){
+
+  # append the 1 through 10 categories
+  temp = rep(c(1,2,3,4,5,6,7,8,9,10), ceiling(nrow(sub)/10))
+  #temp2 <- temp[sample(1:length(temp))] # shuffle the numbers
+  temp2 = temp    # comment this out if using the orignal way
+  temp2 = temp2[1:nrow(sub)] # cut off any extra rows
+  sub$CV_category = temp2 # Add the category to the dataframe
+  sub=sub[sample(nrow(sub)),]  # randomly change row order of dataframe
+
+
+
+  
+  # OLD  select out the 80% training & 20% test datasets based on CV_category
+  if(i < 10) { # for i = 1:9
+    subtrain = sub[sub$CV_category != i & sub$CV_category != (i+1),]
+    subtrain = subset(subtrain, select=-c(CV_category))
+    } else {  # for i = 10
+    subtrain = sub[sub$CV_category != i & sub$CV_category != 1,]
+    subtrain = subset(subtrain, select=-c(CV_category))
+    }
+  if(i < 10) { # for i = 1:9
+    subtest = sub[sub$CV_category == i | sub$CV_category == (i+1),]
+    subtest = subset(subtest, select=-c(CV_category))
+    } else {  # for i = 10
+    subtest = sub[sub$CV_category == i | sub$CV_category == 1,]
+    subtest = subset(subtest, select=-c(CV_category))
+    }
+  
+  # # select out the 90% training & 10% test datasets based on CV_category
+  # subtrain = sub[sub$CV_category != i,]
+  # subtrain = subset(subtrain, select=-c(CV_category))
+  # subtest = sub[sub$CV_category == i,]
+  # subtest = subset(subtest, select=-c(CV_category))
+  
+  TRAINERS[[i]] = subtrain
+  TESTERS[[i]] = subtest
+
+  # Run the model
+  RF_model[[i]] <- randomForest(Viol.Conc ~ .,
+                       data = TRAINERS[[i]],
+                       importance=T,
+                       ntree =1000)
+}
+end_time <- Sys.time(); end_time - start_time
+# Time difference of 2.334959 secs, for balanced zeros and viols
+
+
+
+#**********************************************************************
+# PREDICTS
+#**********************************************************************
+r2 <- function(y, pred) {1 - var(y - pred) / var(y) }
+
+# R2 on Test Dataset
+out = c()
+for (i in 1:10){ 
+  yobs <- TESTERS[[i]]$Viol.Conc
+  ypred = predict(RF_model[[i]],newdata = TESTERS[[i]])
+  out[i] = r2(yobs,ypred) 
+}
+mean(out) # -1.364699
+
+
+```
+
+#***
+# RFR Evaluating the Model
+* For cross-validation models
+```{r}
+#*****************************
+# Mean R2
+r2 <- function(y, pred) {
+  1 - var(y - pred) / var(y)  
+}
+
+
+# R2 Training Set
+out = c()
+for (i in 1:10){ 
+  yobs <- TRAINERS[[i]]$Viol.Conc
+  ypred = predict(RF_model[[i]],newdata = TRAINERS[[i]])
+  out[i] = r2(yobs,ypred) 
+}
+r2_CV_RF_train = mean(out)
+
+# RMSE Training Dataset
+out = c()
+for (i in 1:10){
+  yobs <- TRAINERS[[i]]$Viol.Conc
+  ypred = predict(RF_model[[i]],newdata = TRAINERS[[i]])
+  out[i] = sqrt(mean((ypred - yobs)^2))
+}
+RMSE_CV_RF_train = mean(out)
+
+#*****************************
+# R2 Testing set
+out = c()
+for (i in 1:10){ 
+  yobs <- TESTERS[[i]]$Viol.Conc
+  ypred = predict(RF_model[[i]],newdata = TESTERS[[i]])
+  out[i] = r2(yobs,ypred) 
+}
+r2_CV_RF_test = mean(out)
+
+# RMSE Test Dataset
+out = c()
+for (i in 1:10){ 
+  yobs <- TESTERS[[i]]$Viol.Conc
+  ypred = predict(RF_model[[i]],newdata = TESTERS[[i]])
+  out[i] = sqrt(mean((ypred - yobs)^2))
+}
+RMSE_CV_RF_test = mean(out)
+
+#*****************************
+# Mean Bias
+
+out = c()
+for (i in 1:10){ 
+  yobs <- TESTERS[[i]]$Viol.Conc
+  ypred = predict(RF_model[[i]],newdata = TESTERS[[i]])
+  out[i] = ( sum(ypred) - sum(yobs)) / length(yobs) 
+}
+bias_CV_RF = mean(out)
+
+#*****************************
+# Variance (standard deviation of the error (which is pred-obs))
+out = c()
+for (i in 1:10){ 
+  yobs <- TESTERS[[i]]$Viol.Conc
+  ypred = predict(RF_model[[i]],newdata = TESTERS[[i]])
+  out[i] = sd(ypred - yobs)
+}
+var_CV_RF = mean(out)
+
+
+#*****************************
+# Plot Obs vs Pred
+for (i in 1:10){ 
+  yobs <- TESTERS[[i]]$Viol.Conc
+  ypred = predict(RF_model[[i]],newdata = TESTERS[[i]])
+  if(i==1) {
+    tempDF = data.frame(yobs, ypred)} 
+  else {
+    tempDF = rbind(tempDF, data.frame(yobs, ypred))
+  }
+}
+plot(tempDF$yobs, tempDF$ypred, main='RF')
+abline(lm(tempDF$ypred~tempDF$yobs))
+abline(1,1,col='red')
+
+#***********************************************************
+# Make Table of Results
+CV_Results = data.frame(R2_Train = r2_CV_RF_train,
+                        RMSE_Train = RMSE_CV_RF_train,
+                        R2_Test = r2_CV_RF_test,
+                        RMSE_Test = RMSE_CV_RF_test,
+                        Bias = bias_CV_RF,
+                        Variance = var_CV_RF)
+                       
+CV_Results$R2_Train = round(CV_Results$R2_Train,2)
+CV_Results$RMSE_Train = round(CV_Results$RMSE_Train,1)
+CV_Results$R2_Test = round(CV_Results$R2_Test,2)
+CV_Results$RMSE_Test = round(CV_Results$RMSE_Test,1)
+CV_Results$Bias = round(CV_Results$Bias,2)
+CV_Results$Variance = round(CV_Results$Variance,1)
+View(CV_Results)
+
+```
+
+
+# RFC Evaluating the Model 
+* For cross-validation models
+```{r}
+# TESTING DATASET
+pcc = c()
+sens = c()
+spec = c()
+for (i in 1:10){ 
+  yobs <- TESTERS[[i]]$Viol.Class
+  ypred = predict(RFC_model[[i]],newdata = TESTERS[[i]])
+  n <- nrow(TESTERS[[i]])
+  pcc[i]  <- 100*sum(yobs == ypred) / n
+  sens[i] <- 100*sum(yobs == 1 & ypred == 1) / sum(yobs==1)
+  spec[i] <- 100*sum(yobs == 0 & ypred == 0) / sum(yobs==0)
+}
+pcc_test = mean(pcc)
+sens_test = mean(sens)
+spec_test = mean(spec)
+gmean_test = sqrt(sens_test*spec_test)
+
+#***********************************************************************
+#***********************************************************************
+# Model evaluation: Area Under the Curve (AUC)
+#Function for AUC
+roc.area<-function(probp,prabs) {
+  presnt<-probp[prabs>.5];
+  abb<-probp[prabs<.5];
+  sumexc <- sapply(presnt, FUN = function(x,cc)(sum(as.numeric(x > cc)) + 0.5 * sum(as.numeric(x == cc))),cc=abb)
+  sum(sumexc)/(length(presnt)*length(abb));
+}
+
+# For Test Dataset
+AUC = c()
+for (i in 1:10){ 
+  cl_pred = predict(RFC_model[[i]], newdata = TESTERS[[i]], type='prob')
+  AUC[i] = roc.area(cl_pred[,2], TESTERS[[i]]$Viol.Class) 
+}
+AUC_all = mean(AUC)
+
+
+#*******************************************************
+# Make Table of Results
+CV_Results = data.frame(pcc_test = pcc_test,
+                        sens_test = sens_test,
+                        spec_test = spec_test,
+                        gmean_test = gmean_test,
+                        AUC_all = AUC_all)
+                       
+CV_Results$pcc_test = round(CV_Results$pcc_test,1)
+CV_Results$sens_test = round(CV_Results$sens_test,1)
+CV_Results$spec_test = round(CV_Results$spec_test,1)
+CV_Results$gmean_test = round(CV_Results$gmean_test,1)
+CV_Results$AUC_all = round(CV_Results$AUC_all,2)
+
+View(CV_Results)
+
+
+```
+
+#***
+# **Prediction Map for all HUC12s
+```{r}
+
+# Create NewDataframe with All Predictors
+vars_data = merge(vars_huc12, N_Trends_HU12, by='HUC12',all.x=T)
+dim(vars_data) # 82827    18
+vars_data2 = vars_data[,c('HUC12','Nsurp_0212', other_vars2)]
+
+vars_data2 = na.omit(vars_data2)
+dim(vars_data2) # 80913     8
+
+rfc1 = RFC_model[[1]]
+rfc2 = RFC_model[[2]]
+rfc3 = RFC_model[[3]]
+rfc4 = RFC_model[[4]]
+rfc5 = RFC_model[[5]]
+rfc6 = RFC_model[[6]]
+rfc7 = RFC_model[[7]]
+rfc8 = RFC_model[[8]]
+rfc9 = RFC_model[[9]]
+rfc10 = RFC_model[[10]]
+
+RF_All = my_combine(rfc1,rfc2,rfc3,rfc4,rfc5,rfc6,rfc7,rfc8,rfc9,rfc10)
+
+start_time <- Sys.time()
+predict1 = predict(RF_All,newdata = subset(vars_data2,select=-c(HUC12)))
+end_time <- Sys.time(); end_time - start_time
+# Time difference of 10.10916 secs SW Viol
+# Time difference of 33.57022 secs GW Viol
+# Time difference of 23.98827 secs SW Conc
+# Time difference of 41.67105 secs GW Conc
+
+predict = as.data.frame(predict1)
+names(predict)[1] = "Pred_Class"
+
+# Merge back on HUC12s
+pred_all = cbind(vars_data2$HUC12 ,predict)
+names(pred_all)[1] = 'HUC12'
+
+nrow(pred_all)  # 80587 
+nrow(vars_data2) # 80587    
+
+pred_all$Pred_Trend[pred_all$Pred_Class == '-1']='Decrease'
+pred_all$Pred_Trend[pred_all$Pred_Class == '1']='Increase'
+pred_all$Pred_Trend[pred_all$Pred_Class == '0']='No Change'
+
+mypal = c('Decrease'='green','Increase'='red','No Change'='grey')
+
+# Merge on Spatial Data
+map1 = merge(pred_all,huc12[,c('HUC12','geometry')],by='HUC12',all.x=T)
+map2 = map1[complete.cases(map1[,c("Pred_Trend")]),] 
+map2 <- st_as_sf(map2) # added this because the above didn't retain geometry
+
+start_time <- Sys.time()
+ggplot() +
+  geom_sf(data = subset(map2,!is.na(Pred_Trend)), 
+          mapping = aes(fill=as.factor(Pred_Trend)),colour=NA) +
+  geom_sf(data=states_conus,fill=NA,color='black')+
+  #scale_fill_viridis(option="viridis",name="% in SPA")+
+  scale_fill_manual(values = mypal)+
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.text = element_blank())+ # remove axis text
+  theme(axis.ticks = element_blank())+ # remove axis text
+  theme(plot.title = element_text(hjust=0.5))+
+  guides(fill=guide_legend(title='Predicted DW Trend'))+
+  ggtitle(paste0('Predicted ',rf_title))
+end_time <- Sys.time(); end_time - start_time
+# Time difference of 1.311034 mins (but longer for it to load in Plots)
+
+```
+
+#***
+
+# Convert Map Polygon to Raster
+* First, a rasterized (pixelized) version of the NF regions is created, with the P load data per polygon area assigned to each pixel.
+* Second, this p-load data per polygon area is transferred to a rasterized version of the fire area using the mask() function, where fires and NF intersect.
+* This was done separately for each year.
+```{r}
+
+# Variable = "mean_TP"
+class(pred4)
+dim(pred4)
+
+mapview(pred4, zcol="mean_TP")
+mapview(NE)
+
+library(fasterize)
+library(stars)
+
+pixsize = 300  # units = meters
+
+# pols = polygon you want to convert to raster
+# r = A raster object. Used as a template for the raster output.
+# fun = character. The name of a function by which to combine overlapping polygons.
+pols = pred4
+r <- raster(pols, res = pixsize)
+pred_r = fasterize(pols, r, field = "mean_TP", fun="sum")
+
+# Check that the pixels are the size chosen above
+# mapview(pred_r)
+
+#!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+# This next part of the code may not be necessary and it seems slow: 
+#!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+# Convert RasterLayer to stars object and then to sf object - in order to easily plot with ggplot's geom_sf() function
+pred_r1 = st_as_stars(pred_r)
+pred_r_sf = st_as_sf(pred_r1)
+
+# This is a static map showing the raster created where fire lands overlap with NF
+ggplot() +
+  geom_sf(data = NE, color = "black") +
+  geom_sf(pred_r_sf, mapping = aes(fill=layer),colour=NA)+
+  scale_fill_viridis(option="viridis",name="mean_TP")
+
+# using stars package
+# pred_r_ = st_rasterize(pred4["mean_TP"], # polygon
+#          st_as_stars(st_bbox(pred4), # spatial extent
+#          dx = pixsize, dy = pixsize))
+# mapview(pred_r_)
+# pred_r2_ = as(pred_r_, 'Raster') # Convert to "RasterLayer" object from stars object
+# mapview(pred_r2_)
+
+
+
+```
+
+#***
+# Basic Examples
+```{r}
+
+library(randomForest)
+#https://www.rdocumentation.org/packages/randomForest/versions/4.7-1/topics/randomForest
+
+# Random Forest Regression
+output = randomForest(Viol.Conc ~ .,
+                      data = RF_dataset,
+                      importance=T,
+                      ntree =1000)
+
+# Random Forest Classification
+output <- randomForest(as.factor(Viol.Class) ~ ., 
+                       data = RF_dataset, 
+                       importance=T, 
+                       ntree =1000,  # number of Trees
+                       strata = RF_dataset$Viol.Class,
+                       sampsize = rep(cmin_,2), # Balancing
+                       replace=TRUE)  
+
+library(ranger)
+#https://www.rdocumentation.org/packages/ranger/versions/0.13.1/topics/ranger
+
+# Random Forest Regression
+rfr_ranger = ranger(LogTP ~ .,   # formula=F_Red,
+             data=trainer1,  # TP_Data_rfr <-use if not doing cross validation
+             num.trees=ntree,
+             #mtry=m.try,
+             #sample.fraction=sample.frac,
+             #min.node.size=min.node,
+             importance='impurity')
+
+# Random Forest Classification
+rfc_ranger = ranger(as.factor(TP.class)   ~ .,   # formula=F_Red,
+             data=trainer2,
+             num.trees=ntree,
+             #mtry=m.try,
+             #sample.fraction=sample.frac,
+             #min.node.size=min.node,
+             importance='impurity')
+
+```
+
+#***
+# My Combine
+```{r}
+# This is used to combine different random forest models with different sizes
+# from here: https://stackoverflow.com/questions/19170130/combining-random-forests-built-with-different-training-sets-in-r
+my_combine <- function (...) 
+{
+    pad0 <- function(x, len) c(x, rep(0, len - length(x)))
+    padm0 <- function(x, len) rbind(x, matrix(0, nrow = len - 
+        nrow(x), ncol = ncol(x)))
+    rflist <- list(...)
+    areForest <- sapply(rflist, function(x) inherits(x, "randomForest"))
+    if (any(!areForest)) 
+        stop("Argument must be a list of randomForest objects")
+    rf <- rflist[[1]]
+    classRF <- rf$type == "classification"
+    trees <- sapply(rflist, function(x) x$ntree)
+    ntree <- sum(trees)
+    rf$ntree <- ntree
+    nforest <- length(rflist)
+    haveTest <- !any(sapply(rflist, function(x) is.null(x$test)))
+    vlist <- lapply(rflist, function(x) rownames(randomForest::importance(x)))
+    numvars <- sapply(vlist, length)
+    if (!all(numvars[1] == numvars[-1])) 
+        stop("Unequal number of predictor variables in the randomForest objects.")
+    for (i in seq_along(vlist)) {
+        if (!all(vlist[[i]] == vlist[[1]])) 
+            stop("Predictor variables are different in the randomForest objects.")
+    }
+    haveForest <- sapply(rflist, function(x) !is.null(x$forest))
+    if (all(haveForest)) {
+        nrnodes <- max(sapply(rflist, function(x) x$forest$nrnodes))
+        rf$forest$nrnodes <- nrnodes
+        rf$forest$ndbigtree <- unlist(sapply(rflist, function(x) x$forest$ndbigtree))
+        rf$forest$nodestatus <- do.call("cbind", lapply(rflist, 
+            function(x) padm0(x$forest$nodestatus, nrnodes)))
+        rf$forest$bestvar <- do.call("cbind", lapply(rflist, 
+            function(x) padm0(x$forest$bestvar, nrnodes)))
+        rf$forest$xbestsplit <- do.call("cbind", lapply(rflist, 
+            function(x) padm0(x$forest$xbestsplit, nrnodes)))
+        rf$forest$nodepred <- do.call("cbind", lapply(rflist, 
+            function(x) padm0(x$forest$nodepred, nrnodes)))
+        tree.dim <- dim(rf$forest$treemap)
+        if (classRF) {
+            rf$forest$treemap <- array(unlist(lapply(rflist, 
+                function(x) apply(x$forest$treemap, 2:3, pad0, 
+                  nrnodes))), c(nrnodes, 2, ntree))
+        }
+        else {
+            rf$forest$leftDaughter <- do.call("cbind", lapply(rflist, 
+                function(x) padm0(x$forest$leftDaughter, nrnodes)))
+            rf$forest$rightDaughter <- do.call("cbind", lapply(rflist, 
+                function(x) padm0(x$forest$rightDaughter, nrnodes)))
+        }
+        rf$forest$ntree <- ntree
+        if (classRF) 
+            rf$forest$cutoff <- rflist[[1]]$forest$cutoff
+    }
+    else {
+        rf$forest <- NULL
+    }
+    #
+    #Tons of stuff removed here...
+    #
+    if (classRF) {
+        rf$confusion <- NULL
+        rf$err.rate <- NULL
+        if (haveTest) {
+            rf$test$confusion <- NULL
+            rf$err.rate <- NULL
+        }
+    }
+    else {
+        rf$mse <- rf$rsq <- NULL
+        if (haveTest) 
+            rf$test$mse <- rf$test$rsq <- NULL
+    }
+    rf
+}
+
+```
+
+# Variable Importance
+```{r}
+
+nvars_plot = 20
+#**********************************************************************
+# Variable Importance Figure
+#**********************************************************************
+
+library(data.table)
+#imprtnce = as.data.frame(randomForest::importance(rfc_model))
+
+# make a list of all variable importance tables
+imprtnce = list()
+for (i in 1:10){ 
+  imprtnce[[i]] = as.data.frame(randomForest::importance(RFC_model[[i]]))
+  names(imprtnce[[i]])[1] = paste0("%IncMSE_",i) # give variable name
+  setDT(imprtnce[[i]], keep.rownames = TRUE)[]
+  imprtnce[[i]] = imprtnce[[i]][,1:2]
+}
+
+# merge variables together
+imprtnce_all = merge(imprtnce[[1]],imprtnce[[2]],by='rn')
+imprtnce_all = merge(imprtnce_all,imprtnce[[3]],by='rn')
+imprtnce_all = merge(imprtnce_all,imprtnce[[4]],by='rn')
+imprtnce_all = merge(imprtnce_all,imprtnce[[5]],by='rn')
+imprtnce_all = merge(imprtnce_all,imprtnce[[6]],by='rn')
+imprtnce_all = merge(imprtnce_all,imprtnce[[7]],by='rn')
+imprtnce_all = merge(imprtnce_all,imprtnce[[8]],by='rn')
+imprtnce_all = merge(imprtnce_all,imprtnce[[9]],by='rn')
+imprtnce_all = merge(imprtnce_all,imprtnce[[10]],by='rn')
+
+names(imprtnce_all)[1] = 'Variable'
+
+# Get average Relative Importance:
+imprtnce_all$Relative_Importance = rowMeans(imprtnce_all[,2:11])
+
+imprtnce_all = imprtnce_all[order(-imprtnce_all$Relative_Importance),]
+rws = nrow(imprtnce_all)
+importance_all = imprtnce_all
+nvars = ifelse(rws<nvars_plot,rws,nvars_plot)
+imprtnce_all = imprtnce_all[1:nvars,] # Select top 10 or less
+imprtnce_all = imprtnce_all[order(imprtnce_all$Relative_Importance),] # sort again
+
+
+
+imprtnce3 = merge(imprtnce_all,pred_color,
+                  by.x="Variable",by.y="variable",all.x=T)
+
+VarImpDF = as.data.frame(imprtnce3[,c('Variable','Relative_Importance',
+                                     'Variable.Short','category','color')])
+
+# Change some of the Variable Short Names
+VarImpDF$Variable.Short[VarImpDF$Variable=='ElevCat'] = "Mean elevation (m)"
+
+# set order for labels (prevent default alphabetical order)
+VarImpDF = VarImpDF[order(VarImpDF$Relative_Importance),]
+VarImpDF$Variable.Short <- 
+  factor(VarImpDF$Variable.Short, levels = as.character(VarImpDF$Variable.Short))
+VarImpDF$Variable <- 
+  factor(VarImpDF$Variable, 
+         levels = VarImpDF$Variable)
+
+# classification of variable type
+mypal = VarImpDF$color
+
+
+# Make the N MGMT variable Names Bold
+
+
+ggplot(data=VarImpDF, 
+       aes(x=Variable.Short,y=Relative_Importance,fill=Variable.Short))+
+  geom_bar(stat="identity")+
+  ggtitle( rf_title)+
+  labs(x=" ", y="Mean Decrease Accuracy")+
+  scale_fill_manual(values = mypal)+
+  theme(axis.title=element_text(size=15))+
+  theme(axis.text=element_text(size=15))+
+  #scale_y_continuous(breaks= seq(0, 20, by=5),limits = c(0,20))+
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.line = element_line(colour = "black"))+ #+# add axis lines
+  guides(fill="none") + # removes legend
+  #theme(plot.margin = margin(.2,.2,.2,.2, "cm"))+
+  coord_flip()
+
+# View(importance_all)# View(importance_all)Variable.Short
+
+```
+
+# CV  Partial Dependence Plots
+* Since the response variable has 3 factors: "-1" "0"  "1" 
+* I am using which.class=3 so that "1" is selected as the prediction class
+```{r}
+
+library(plotmo)
+library(pdp)
+library(gridExtra)
+
+############################
+
+rf1 = RFC_model[[1]]
+rf2 = RFC_model[[2]]
+rf3 = RFC_model[[3]]
+rf4 = RFC_model[[4]]
+rf5 = RFC_model[[5]]
+rf6 = RFC_model[[6]]
+rf7 = RFC_model[[7]]
+rf8 = RFC_model[[8]]
+rf9 = RFC_model[[9]]
+rf10 = RFC_model[[10]]
+
+RF_All = my_combine(rf1,rf2,rf3,rf4,rf5,rf6,rf7,rf8,rf9,rf10)
+
+varImpTable = as.data.frame(VarImpDF[,c('Variable','Relative_Importance')])
+
+# merge on short variable names
+# varsunq
+varImpTable = merge(varImpTable,pred_color,by.x='Variable',by.y='variable',all.x=T)
+varImpTable <- varImpTable[order(-varImpTable$Relative_Importance),] 
+
+
+ylabel = "Predicted Trend"
+
+# Create training detaset for partial plots 
+viol = rfc_data4 #TRAINERS[[1]] 
+
+
+# put viol.class first
+col_idx <- grep("DW_Trend", names(viol))
+viol<- viol[, c(col_idx, (1:ncol(viol))[-col_idx])]
+names(viol)
+
+
+
+#**********************
+#  Variable 1
+par.p1 <- partial(RF_All,train = viol,which.class=3,
+                    pred.var=paste0(varImpTable[1,1]), chull= T)
+p1<- autoplot(par.p1, contour = TRUE, 
+              ylab=ylabel,xlab=paste0(varImpTable[1,3]))+theme_bw()
+
+# Variable 2
+par.p2 <- partial(RF_All, train = viol,which.class=3,
+                  pred.var=paste0(varImpTable[2,1]), chull= T)
+p2<- autoplot(par.p2, contour = TRUE, 
+              ylab=ylabel,xlab=paste0(varImpTable[2,3]))+theme_bw()
+
+# Variable 3
+par.p3 <- partial(RF_All, train = viol,which.class=3,
+                  pred.var=paste0(varImpTable[3,1]), chull= T)
+p3<- autoplot(par.p3, contour = TRUE, 
+              ylab=ylabel,xlab=paste0(varImpTable[3,3]))+theme_bw()
+
+# Variable 4
+par.p4 <- partial(RF_All, train = viol,which.class=3,
+                  pred.var=paste0(varImpTable[4,1]), chull= T)
+p4<- autoplot(par.p4, contour = TRUE,
+              ylab=ylabel,xlab=paste0(varImpTable[4,3]))+theme_bw()
+
+# Variable 5
+par.p5 <- partial(RF_All, train = viol,which.class=3,
+                  pred.var=paste0(varImpTable[5,1]), chull= T)
+p5<- autoplot(par.p5, contour = TRUE,
+              ylab=ylabel,xlab=paste0(varImpTable[5,3]))+theme_bw()
+
+# Variable 6
+par.p6 <- partial(RF_All, train = viol,which.class=3,
+                  pred.var=paste0(varImpTable[6,1]), chull= T)
+p6<- autoplot(par.p6, contour = TRUE,
+              ylab=ylabel,xlab=paste0(varImpTable[6,3]))+theme_bw()
+
+# Variable 7
+par.p7 <- partial(RF_All, train = viol,which.class=3,
+                  pred.var=paste0(varImpTable[7,1]), chull= T)
+p7<- autoplot(par.p7, contour = TRUE,
+              ylab=ylabel,xlab=paste0(varImpTable[7,3]))+theme_bw()
+
+# Variable 8
+par.p8 <- partial(RF_All, train = viol,which.class=3,
+                  pred.var=paste0(varImpTable[8,1]), chull= T)
+p8<- autoplot(par.p8, contour = TRUE,
+              ylab=ylabel,xlab=paste0(varImpTable[8,3]))+theme_bw()
+
+# Other Vars
+#  Nsurp_0212, SWP_yn, N319_yn, Total_Budget, PWS_Operation_yn
+
+
+
+par.Nsurp <- partial(RF_All, train = viol,which.class=3,
+                  pred.var='Nsurp_0212', chull= T)
+pNsurp<- autoplot(par.Nsurp, contour = TRUE, 
+              ylab=ylabel,xlab='Nsurp_0212')+theme_bw()
+
+par.SWP <- partial(RF_All, train = viol,which.class=3,
+                  pred.var='SWP_yn', chull= T)
+pSWP<- autoplot(par.SWP, contour = TRUE,
+              ylab=ylabel,xlab='SWP_yn')+theme_bw()
+
+par.319 <- partial(RF_All, train = viol,which.class=3,
+                  pred.var='N319_yn', chull= T)
+p319<- autoplot(par.319, contour = TRUE,
+              ylab=ylabel,xlab='N319_yn')+theme_bw()
+
+par.Budg <- partial(RF_All, train = viol,which.class=3,
+                  pred.var='Total_Budget', chull= T)
+pBudg<- autoplot(par.Budg, contour = TRUE,
+              ylab=ylabel,xlab='Total_Budget')+theme_bw()
+
+par.PWSop <- partial(RF_All, train = viol,which.class=3,
+                  pred.var='PWS_Operation_yn', chull= T)
+pPWSop<- autoplot(par.PWSop, contour = TRUE,
+              ylab=ylabel,xlab='PWS_Operation_yn')+theme_bw()
+
+par.Treat <- partial(RF_All, train = viol,which.class=3,
+                  pred.var='Nitrate.Treatment', chull= T)
+pTreat<- autoplot(par.Treat, contour = TRUE,
+              ylab=ylabel,xlab='Nitrate.Treatment')+theme_bw()
+
+# 
+# # Variable 9
+# par.p9 <- partial(RF_All, train = viol,which.class=1,
+#                   pred.var=paste0(varImpTable[9,1]), chull= T)
+# p9<- autoplot(par.p9, contour = TRUE, 
+#               ylab=ylabel,xlab=paste0(varImpTable[9,3]))+theme_bw()
+# 
+# # Variable 10
+# par.p10 <- partial(RF_All, train = viol,which.class=1,
+#                    pred.var=paste0(varImpTable[10,1]), chull= T)
+# p10<- autoplot(par.p10, contour = TRUE, 
+#                ylab=ylabel,xlab=paste0(varImpTable[10,3]))+theme_bw()
+# 
+# # Variable 11
+# par.p11 <- partial(RF_All, train = viol,which.class=1,
+#                    pred.var=paste0(varImpTable[11,1]), chull= T)
+# p11<- autoplot(par.p11, contour = TRUE, 
+#                ylab=ylabel,xlab=paste0(varImpTable[11,3]))+theme_bw()
+# 
+# # Variable 12
+# par.p12 <- partial(RF_All, train = viol,which.class=1,
+#                    pred.var=paste0(varImpTable[12,1]), chull= T)
+# p12<- autoplot(par.p12, contour = TRUE, 
+#                ylab=ylabel,xlab=paste0(varImpTable[12,3]))+theme_bw()
+
+
+# Plut Multip Partial Depce Plots
+
+#grid.arrange(p1,p2,p3,p4,p5,p6,p7,p8,p9,p10, nrow=5,ncol=2)
+#grid.arrange(p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,p12, nrow=4,ncol=3)
+#grid.arrange(p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,p12,p13,p14,p15, nrow=5,ncol=3)
+#grid.arrange(p1,p2,p3,p4,p5,p6,p7,p8,p9,
+#             p10,p11,p12,p13,p14,p15,p16,p17,p18, nrow=6,ncol=3)
+# grid.arrange(p1,p2,p3,p4,p5,p6,p7,p8,p9,
+#              p10,p11,p12,p13,p14,p15,p16,p17,p18,
+#              p19,p20,p21,p22,p23,p24,nrow=6,ncol=4)
+
+# SW Viol
+grid.arrange(p1,p2,p3,pPWSop,pTreat,p319,pBudg,pSWP,pNsurp,nrow=3,ncol=3)
+
+# GW Viol
+grid.arrange(p1,p2,p3,p319,pNsurp,pBudg,pTreat,pPWSop,pSWP, nrow=3,ncol=3)
+
+# SW Conc
+grid.arrange(p1,p3,p5,pNsurp,p319,pBudg,pTreat,pPWSop,pSWP,nrow=3,ncol=3)
+
+# GW Conc
+grid.arrange(p1,p3,p8,p2,p319,pBudg,pTreat,pSWP,pPWSop, nrow=3,ncol=3)
+
+# Just Nsurp and StreamCat
+# Viol Plots
+grid.arrange(p1,p2,p3,p4,p5,p6,p7,pNsurp, nrow=2,ncol=4)
+# Conc Plots
+grid.arrange(p1,p2,p3,p4,p5,p6,p7,p8, nrow=2,ncol=4)
+
+```
+
