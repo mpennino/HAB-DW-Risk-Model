@@ -12996,7 +12996,7 @@ max(test2$All_Viol_Freq)
 ```{r}
 
 #()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
-rfc_lakeHAZ = rfc_lakeHAZ10
+rfc_lakeHAZ = rfc_lakeHAZ30
 #()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
 
 lakeChla_huc12_pws. = unique(subset(lakeChla_huc12_pws,select=-c(Chla,COMID,X,wbCOMID,catCOMID)))
@@ -13047,7 +13047,7 @@ summary(pred_lake$HAB_DW_Risk_m)
 ```{r}
 
 #()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
-rfc_lakeHAZ = rfc_lakeHAZ10
+rfc_lakeHAZ = rfc_lakeHAZ30
 #()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
 
 lakeChla_huc12. = unique(subset(lakeChla_huc12,select=-c(Chla,COMID,X,wbCOMID,catCOMID)))
@@ -13100,7 +13100,7 @@ PredDataSet = dataRivers_hu12
 
 #-------------------------------------------------------------------------------
 # Predicted River Hazard
-rfr_pred = rfc_riverHAZ10 # rfc_riverSUSC, rfc_lakeSUSC
+rfr_pred = rfc_riverHAZ30 # rfc_riverSUSC, rfc_lakeSUSC
 predictData2 = as.data.frame(subset(PredDataSet,select=-c(HUC12)))
 predict1 = predict(rfr_pred,data = predictData2)
 preds = as.data.frame(predict1$predictions[,2])
@@ -13142,7 +13142,7 @@ PredDataSet = preddata100K_mean_r
 
 #-------------------------------------------------------------------------------
 # Predicted River Hazard
-rfr_pred = rfc_riverHAZ10 # rfc_riverSUSC, rfc_lakeSUSC
+rfr_pred = rfc_riverHAZ30 # rfc_riverSUSC, rfc_lakeSUSC
 predictData2 = as.data.frame(subset(PredDataSet,select=-c(HUC12)))
 predict1 = predict(rfr_pred,data = predictData2)
 preds = as.data.frame(predict1$predictions[,2])
@@ -13206,10 +13206,6 @@ summary(map3$Prediction)
 #st_crs(map3) <- 5070
 
 
-ggplot(data = map3) +
-  geom_sf(aes(color = Prediction)) +
-  scale_color_viridis_c() +
-  theme_minimal()
 
 start_time <- Sys.time()
 ggplot() +
@@ -13590,36 +13586,317 @@ end_time <- Sys.time(); end_time - start_time
 #$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
 * Map how Risk changes when certain variables increase or decrease
 
-# % Change in Lake Hazard Values
+# % Change in Lake HAB-DW Values
 ```{r}
 
 #()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
 # Choose Model
-rfr_pred = rfc_lakeHAZ30
+rfc_lakeHAZ = rfc_lakeHAZ30
+PredDataSet = lakeChla_huc12_pws. # preddata_mean, lakeChla_huc12_pws.,
+PredDataSet2. = preddata_mean
+
+pct_chg = 1.50 # Choose % change
 #()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
 
-# Choose % change
-pct_chg = 1.50
 
+
+#-------------------------------------------------------------------------------
+# Predicted Lake Hazard
 
 # Subset out variables from prediction dataset
-vars = names(rfr_pred$variable.importance)
+vars = names(rfc_lakeHAZ$variable.importance)
 predictData1 = PredDataSet[,vars]
-
-# Apply % change
-predictData1 = predictData1 * pct_chg
-
-
-# Predicted Lake Hazard
-predict1 = predict(rfr_pred,data = predictData1)
-preds = as.data.frame(predict1)
+predictData1 = predictData1 * pct_chg # Apply % change
+predict1 = predict(rfc_lakeHAZ,data = predictData1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Pred_Lake_HAZ"
 pred_lakeHAZ = cbind(PredDataSet$HUC12 ,preds) # Merge back on HUC12s
 names(pred_lakeHAZ)[1] = 'HUC12'
 
+#-------------------------------------------------------------------------------
+# Predicted Lake DW Susceptibility
+
+# Subset out variables from prediction dataset
+rfr_pred = rfc_PWS_SUSC_p # rfc_lakeSUSC, rfc_PWS_SUSC
+vars = names(rfr_pred$variable.importance)
+PredDataSet2 = PredDataSet2.[,vars]
+PredDataSet2 = PredDataSet2 * pct_chg # Apply % change
+predict1 = predict(rfr_pred,data = PredDataSet2)
+preds = as.data.frame(predict1$predictions[,2])
+names(preds)[1] = "Pred_Lake_SUSC"
+pred_lakeSUSC = cbind(PredDataSet2.$HUC12 ,preds) # Merge back on HUC12s
+names(pred_lakeSUSC)[1] = 'HUC12'
+
+#-------------------------------------------------------------------------------
+# Merge
+pred_lake_chg = merge(pred_lakeHAZ,pred_lakeSUSC,by='HUC12')
+pred_lake_chg = merge(pred_lake_chg,PredDataSet2.[,c('HUC12','EXPOSURE')],by='HUC12')
+
+#-------------------------------------------------------------------------------
+# Calc Index
+pred_lake_chg$HAB_DW_Risk_s2 = (pred_lake_chg$Pred_Lake_HAZ + pred_lake_chg$Pred_Lake_SUSC + pred_lake_chg$EXPOSURE)/3
+pred_lake_chg$HAB_DW_Risk_m2 = pred_lake_chg$Pred_Lake_HAZ * pred_lake_chg$Pred_Lake_SUSC * pred_lake_chg$EXPOSURE
+
+
+
+
 
 ```
 
+# % Change River HAB-DW- PWS Only
+```{r}
+
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+rfc_riverHAZ = rfc_riverHAZ30
+PredDataSet = dataRivers_hu12
+PredDataSet2. = dataRivers_hu12
+pct_chg = 1.50 # Choose % change
+
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+#-------------------------------------------------------------------------------
+# Predicted River Hazard
+#rfr_pred = rfc_riverHAZ10 # rfc_riverSUSC, rfc_lakeSUSC
+#predictData2 = as.data.frame(subset(PredDataSet,select=-c(HUC12)))
+
+
+# Subset out variables from prediction dataset
+vars = names(rfc_riverHAZ$variable.importance)
+predictData1 = PredDataSet[,vars]
+predictData1 = predictData1 * pct_chg # Apply % change
+predict1 = predict(rfc_riverHAZ,data = predictData1)
+preds = as.data.frame(predict1$predictions[,2])
+names(preds)[1] = "Pred_River_HAZ"
+pred_riverHAZ = cbind(PredDataSet$HUC12 ,preds) # Merge back on HUC12s
+names(pred_riverHAZ)[1] = 'HUC12'
+
+#-------------------------------------------------------------------------------
+# Predicted River DW Susceptibility
+#rfr_pred = rfc_PWS_SUSC_p # rfc_riverSUSC, rfc_PWS_SUSC
+#predictData2 = as.data.frame(subset(PredDataSet,select=-c(HUC12)))
+
+# Subset out variables from prediction dataset
+rfr_pred = rfc_PWS_SUSC_p # rfc_lakeSUSC, rfc_PWS_SUSC
+vars = names(rfr_pred$variable.importance)
+PredDataSet2 = PredDataSet2.[,vars]
+PredDataSet2 = PredDataSet2 * pct_chg # Apply % change
+predict1 = predict(rfr_pred,data = PredDataSet2)
+preds = as.data.frame(predict1$predictions[,2])
+names(preds)[1] = "Pred_River_SUSC"
+pred_riverSUSC = cbind(PredDataSet2.$HUC12 ,preds) # Merge back on HUC12s
+names(pred_riverSUSC)[1] = 'HUC12'
+
+#-------------------------------------------------------------------------------
+# Merge
+pred_river_chg = merge(pred_riverHAZ,pred_riverSUSC,by='HUC12')
+pred_river_chg = merge(pred_river_chg,PredDataSet[,c('HUC12','EXPOSURE')],by='HUC12')
+
+#-------------------------------------------------------------------------------
+# Calc Index
+pred_river_chg$HAB_DW_Risk_s2 = (pred_river_chg$Pred_River_HAZ + pred_river_chg$Pred_River_SUSC + pred_river_chg$EXPOSURE)/3
+pred_river_chg$HAB_DW_Risk_m2 = pred_river_chg$Pred_River_HAZ * pred_river_chg$Pred_River_SUSC * pred_river_chg$EXPOSURE
+
+summary(PredDataSet$HAB_DW_Risk_s)
+summary(PredDataSet$HAB_DW_Risk_m)
+summary(pred_river_chg$HAB_DW_Risk_s2)
+summary(pred_river_chg$HAB_DW_Risk_m2)
+
+```
+
+# Lake Change Maps - continuous map
+```{r}
+map_title = "Change in Risk (Lake Systems)"
+
+chg_map = merge(pred_lake[,c('HUC12','HAB_DW_Risk_s','HAB_DW_Risk_m')],
+                pred_lake_chg[,c('HUC12','HAB_DW_Risk_s2','HAB_DW_Risk_m2')],by='HUC12')
+
+
+chg_map$Risk_Diff_s = chg_map$HAB_DW_Risk_s2 - chg_map$HAB_DW_Risk_s
+chg_map$Risk_Diff_m = chg_map$HAB_DW_Risk_m2 - chg_map$HAB_DW_Risk_m
+
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+chg_map$Risk_Diff = chg_map$Risk_Diff_m # Risk_Diff_s, Risk_Diff_m
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+# Merge on Spatial Data
+map1 = merge(chg_map,huc12_p[,c('HUC12','geometry')],by='HUC12',all.x=T)
+map2 = map1[complete.cases(map1[,c("Risk_Diff")]),] 
+map2 <- st_as_sf(map2) # added this because the above didn't retain geometry
+map3 <- map2[order(map2$Risk_Diff),]
+
+# Get the range back to 0 to 1
+# map3$Prediction = map3$Prediction/max(map3$Prediction)
+
+summary(chg_map$Risk_Diff)
+
+
+getPalette = colorRampPalette(brewer.pal(length(map_order), "Spectral")) # Spectral, Paired, Set3
+mypal = getPalette(length(map_order))
+
+start_time <- Sys.time()
+ggplot() +
+  geom_sf(data = subset(map3,!is.na(Risk_Diff)), mapping = aes(color=Risk_Diff)) +
+  #geom_sf(data = subset(map3,!is.na(Prediction)))+
+  geom_sf(data=states_conus,fill=NA,color='black')+
+  scale_color_gradient2(
+    low = "#2b83ba",    # Cool (Blue)
+    mid = "#f7f7f7",    # Neutral (Off-white/Light gray)
+    high = "#d7191c",   # Warm (Red)
+    midpoint = 0,       # Set to your data's center value
+    name = "Change in Risk Score")+
+  #scale_color_manual(mypal)+
+  #scale_color_viridis(option="spectral",name="Risk Score")+#,
+                      #limits = c(-1, 1))+ # options: viridis, magma, plasma
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.text = element_blank())+ # remove axis text
+  theme(axis.ticks = element_blank())+ # remove axis text
+  theme(plot.title = element_text(hjust=0.5))+
+  ggtitle(map_title)
+end_time <- Sys.time(); end_time - start_time
+
+
+
+
+```
+
+# River Change Maps - continuous map
+```{r}
+map_title = "Change in Risk (River Systems)"
+
+chg_map = merge(pred_river[,c('HUC12','HAB_DW_Risk_s','HAB_DW_Risk_m')],
+                pred_river_chg[,c('HUC12','HAB_DW_Risk_s2','HAB_DW_Risk_m2')],by='HUC12')
+
+
+chg_map$Risk_Diff_s = chg_map$HAB_DW_Risk_s2 - chg_map$HAB_DW_Risk_s
+chg_map$Risk_Diff_m = chg_map$HAB_DW_Risk_m2 - chg_map$HAB_DW_Risk_m
+
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+chg_map$Risk_Diff = chg_map$Risk_Diff_m # Risk_Diff_s, Risk_Diff_m
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+# Merge on Spatial Data
+map1 = merge(chg_map,huc12_p[,c('HUC12','geometry')],by='HUC12',all.x=T)
+map2 = map1[complete.cases(map1[,c("Risk_Diff")]),] 
+map2 <- st_as_sf(map2) # added this because the above didn't retain geometry
+map3 <- map2[order(map2$Risk_Diff),]
+
+# Get the range back to 0 to 1
+# map3$Prediction = map3$Prediction/max(map3$Prediction)
+
+summary(chg_map$Risk_Diff)
+
+
+getPalette = colorRampPalette(brewer.pal(length(map_order), "Spectral")) # Spectral, Paired, Set3
+mypal = getPalette(length(map_order))
+
+start_time <- Sys.time()
+ggplot() +
+  geom_sf(data = subset(map3,!is.na(Risk_Diff)), mapping = aes(color=Risk_Diff)) +
+  #geom_sf(data = subset(map3,!is.na(Prediction)))+
+  geom_sf(data=states_conus,fill=NA,color='black')+
+  scale_color_gradient2(
+    low = "#2b83ba",    # Cool (Blue)
+    mid = "#f7f7f7",    # Neutral (Off-white/Light gray)
+    high = "#d7191c",   # Warm (Red)
+    midpoint = 0,       # Set to your data's center value
+    name = "Change in Risk Score")+
+  #scale_color_manual(mypal)+
+  #scale_color_viridis(option="spectral",name="Risk Score")+#,
+                      #limits = c(-1, 1))+ # options: viridis, magma, plasma
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.text = element_blank())+ # remove axis text
+  theme(axis.ticks = element_blank())+ # remove axis text
+  theme(plot.title = element_text(hjust=0.5))+
+  ggtitle(map_title)
+end_time <- Sys.time(); end_time - start_time
+
+
+
+
+```
+
+# Change Maps - Discrete map
+```{r}
+
+
+
+chg_map = merge(pred_lake[,c('HUC12','HAB_DW_Risk_s','HAB_DW_Risk_m')],
+                pred_lake_chg[,c('HUC12','HAB_DW_Risk_s2','HAB_DW_Risk_m2')],by='HUC12')
+
+
+chg_map$Risk_Diff_s = chg_map$HAB_DW_Risk_s2 - chg_map$HAB_DW_Risk_s
+chg_map$Risk_Diff_m = chg_map$HAB_DW_Risk_m2 - chg_map$HAB_DW_Risk_m
+
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+chg_map$Risk_Diff = chg_map$Risk_Diff_s
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+# Discrete Legend
+chg_map$categ[chg_map$Risk_Diff ==0] = "0" 
+chg_map$categ[chg_map$Risk_Diff < -0.5] = "< -0.5" 
+chg_map$categ[chg_map$Risk_Diff >= -0.5 & chg_map$Risk_Diff < -0.25] = "-0.5 to -0.25" 
+chg_map$categ[chg_map$Risk_Diff >= -0.25 & chg_map$Risk_Diff < 0] = "-0.25 to 0" 
+chg_map$categ[chg_map$Risk_Diff > 0 & chg_map$Risk_Diff < 0.25] = "0 to 0.25" 
+chg_map$categ[chg_map$Risk_Diff >= 0.25 & chg_map$Risk_Diff < 0.5] = "0.25 to 0.5" 
+chg_map$categ[chg_map$Risk_Diff > 0.5] = "> 0.5" 
+
+chg_map$categ = as.factor(chg_map$categ)
+
+# Merge on Spatial Data
+map1 = merge(chg_map,huc12_p[,c('HUC12','geometry')],by='HUC12',all.x=T)
+map2 = map1[complete.cases(map1[,c("categ")]),] 
+map2 <- st_as_sf(map2) # added this because the above didn't retain geometry
+map3 <- map2[order(map2$categ),]
+
+
+
+# # Change order of categories
+map_order = c("< -0.5","-0.5 to -0.25","-0.25 to 0" ,"0","0 to 0.25","0.25 to 0.5","> 0.5")
+map3$categ <- factor(map3$categ, levels = map_order)
+
+getPalette = colorRampPalette(brewer.pal(length(map_order), "Spectral")) # Spectral, Paired, Set3
+mypal = getPalette(length(map_order))
+#"#A6CEE3","#1F78B4"
+#"#D53E4F" "#FC8D59" "#FEE08B" "#FFFFBF" "#E6F598" "#99D594" "#3288BD"
+# order the categories so that zero values are on bottom when mapping
+map3 <- map3[order(map3$categ),]
+
+mypal = brewer.pal(n = length(map_order), name = 'YlOrRd')
+
+#test = data.frame(category = map_order, color = mypal)
+
+#as.character(paste(test$category,"=",test$color))
+#mypal2 = noquote(paste0("'",map_order,"'", "=", "'",mypal,"'",sep=","))
+#mypal2 = paste0(map_order,"=",mypal,sep=",")
+
+
+mypal2 =c("< -0.5"="#3288BD","-0.5 to -0.25"="#99D594","-0.25 to 0"="#E6F598" ,"0"="grey","0 to 0.25"="#FED976","0.25 to 0.5"="#FD8D3C","> 0.5"="#F03B20")
+
+# Split up dataset so that >0 values are on top
+map3a = map3[map3$Risk_Diff <0,]
+map3b = map3[map3$Risk_Diff >=0,]
+
+
+
+start_time <- Sys.time()
+ggplot() +
+  geom_sf(data = subset(map3a,!is.na(categ)),
+          mapping = aes(color=categ),size=3) +
+  geom_sf(data = subset(map3b,!is.na(categ)),
+          mapping = aes(color=categ),size=3) +
+  geom_sf(data=states_conus,fill=NA,color='black')+
+  scale_color_manual(values =mypal2,limits=map_order,name="Change in Risk", drop=FALSE)+
+  # scale_colour_viridis_d(option="plasma",name="Risk Score")+#, 
+  #                     #limits = c(0, 1))+ # options: viridis, magma, plasma
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.text = element_blank())+ # remove axis text
+  theme(axis.ticks = element_blank())+ # remove axis text
+  theme(plot.title = element_text(hjust=0.5))+
+  ggtitle(map_title)
+end_time <- Sys.time(); end_time - start_time
+
+
+```
 
 
 # Change in Hazard
