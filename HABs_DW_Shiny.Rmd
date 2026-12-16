@@ -38,7 +38,7 @@ A machine learning model (random forest) is then used to apply the observed risk
 library(viridis)
 library(dplyr)
 library(fst)
-library(RColorBrewer)
+#library(RColorBrewer)
 library(tidyverse)
 
 
@@ -318,7 +318,11 @@ PWS_HUC12 = unique(rbind(PWS_HUC12,temp))
 #Cat_HUC12 = read.csv('C:/Users/mpennino/OneDrive - Environmental Protection Agency (EPA)/Data/Converter_Cat_HUC12.csv')
 #Cat_HUC12$intersect_area_m2 = Cat_HUC12$intersect_area
 
-Cat_HUC12 = read.csv("D:/Data/Spatial/COMID_HUC12_st_join_cat_centroids.csv") # new
+#Cat_HUC12 = read.csv("D:/Data/Spatial/COMID_HUC12_st_join_cat_centroids.csv") # new
+Cat_HUC12 = read.csv("D:/Data/Spatial/COMID_HUC12_st_join_cat_poly_canon.csv")
+
+# Add leading zeros
+Cat_HUC12$HUC12 = formatC(as.numeric(as.character(Cat_HUC12$HUC12)), width = 12, format = "f",flag = "0",digits = 0) # add zero in front of any 
 
 
 
@@ -334,7 +338,7 @@ Cat_HUC12 = read.csv("D:/Data/Spatial/COMID_HUC12_st_join_cat_centroids.csv") # 
 # Cat_HUC12 = temp3
 
 # Add leading zeros
-Cat_HUC12$HUC12 = formatC(as.numeric(as.character(Cat_HUC12$HUC12)), width = 12, format = "f",flag = "0",digits = 0) # add zero in front of any 
+#Cat_HUC12$HUC12 = formatC(as.numeric(as.character(Cat_HUC12$HUC12)), width = 12, format = "f",flag = "0",digits = 0) # add zero in front of any 
 #Cat_HUC12$HUC12z = paste0("z",Cat_HUC12$HUC12)
 
 #Cat_HUC12 = subset(Cat_HUC12, select= -c(intersect_area,HUC_12))
@@ -435,8 +439,7 @@ states_ND = states_conus[states_conus$name == 'North Dakota',]
 # HUC12 Point Shapefile
 ```{r}
 
-library(raster)
-library(sf)
+
 # fgd = "D:/EnviroAtlas/NHDPlusV2_WBDSnapshot_EnviroAtlas_CONUS.gdb"
 # huc12_s <- sf::st_read(dsn = fgd, layer = "NHDPlusV2_WBDSnapshot_EnviroAtlas_CONUS")
 #huc12_Atlas = as.data.frame(huc12_s$HUC_12); names(huc12_Atlas)[1] = 'HUC12'
@@ -460,6 +463,8 @@ library(sf)
 data_dir = "C:/Users/MPennino/OneDrive - Environmental Protection Agency (EPA)/Data/"
 #write.csv(huc12_df, file = paste0(data_dir, 'Spatial/huc12_df.csv'),row.names=F)
 huc12_p = st_read(paste0(data_dir, 'Spatial/huc12_points.shp'))
+huc12_p <- st_transform(huc12_p, CRS("+init=epsg:5070"))
+
 
 huc12_df = read.csv(paste0(data_dir, 'Spatial/huc12_df.csv'))
 huc12_df$HUC12 = formatC(as.numeric(as.character(huc12_df$HUC12)), width = 12, format = "f",flag = "0",digits = 0) # add zero in front of any 
@@ -477,7 +482,7 @@ huc12_df$HUC12 = formatC(as.numeric(as.character(huc12_df$HUC12)), width = 12, f
 
 ```
 
-# HUC12 Poly Shapefile
+# HUC12 Poly Shapefile old
 ```{r}
 
 
@@ -495,22 +500,52 @@ huc12_df$HUC12 = formatC(as.numeric(as.character(huc12_df$HUC12)), width = 12, f
 # huc12_s = st_as_sf(huc12_s)
 # st_geometry(huc12_s) <- "geometry"
 
-fgd = "D:/EnviroAtlas/NHDPlusV2_WBDSnapshot_EnviroAtlas_CONUS.gdb"
-huc12_s <- sf::st_read(dsn = fgd, layer = "NHDPlusV2_WBDSnapshot_EnviroAtlas_CONUS")
-huc12_Atlas = as.data.frame(huc12_s$HUC_12); names(huc12_Atlas)[1] = 'HUC12'
+# fgd = "D:/EnviroAtlas/NHDPlusV2_WBDSnapshot_EnviroAtlas_CONUS.gdb"
+# huc12_s <- sf::st_read(dsn = fgd, layer = "NHDPlusV2_WBDSnapshot_EnviroAtlas_CONUS")
+# huc12_Atlas = as.data.frame(huc12_s$HUC_12); names(huc12_Atlas)[1] = 'HUC12'
+# 
+# names(huc12_s)[which(colnames(huc12_s)=="Shape")] = "geometry"
+# huc12_s = st_as_sf(huc12_s)
+# st_geometry(huc12_s) <- "geometry"
+# huc12_s <- st_transform(huc12_s, CRS("+init=epsg:5070"))
+# 
+# # Add on area in m2
+# huc12_s$area = st_area(huc12_s)
+# huc12_s$huc12_area_m2 = as.numeric(huc12_s$area)
+# huc12_s = subset(huc12_s, select= -c(area))
+# huc12_df = st_drop_geometry(huc12_s)
+#huc12_s$HUC12 = huc12_s$
+  
+```
 
+# HU12 Poly Caonon
+* from: https://catalog.data.gov/dataset/next-generation-national-nutrient-inventory-for-nitrogen-and-phosphorus-1987-to-2017
+```{r}
+
+
+huc12_s <- sf::st_read("D:/ArcGIS/Boundaries/HUC12_catchments/HUC12_catchments.shp")
 names(huc12_s)[which(colnames(huc12_s)=="Shape")] = "geometry"
-huc12_s = st_as_sf(huc12_s)
-st_geometry(huc12_s) <- "geometry"
+#huc12_s = st_as_sf(huc12_s)
+#st_geometry(huc12_s) <- "geometry"
 huc12_s <- st_transform(huc12_s, CRS("+init=epsg:5070"))
 
 # Add on area in m2
 huc12_s$area = st_area(huc12_s)
 huc12_s$huc12_area_m2 = as.numeric(huc12_s$area)
 huc12_s = subset(huc12_s, select= -c(area))
+huc12_s$HUC12 = huc12_s$huc12
 huc12_df = st_drop_geometry(huc12_s)
-#huc12_s$HUC12 = huc12_s$
-  
+
+data_dir = "C:/Users/MPennino/OneDrive - Environmental Protection Agency (EPA)/Data/"
+#write.csv(huc12_df, file = paste0(data_dir, 'Spatial/huc12_df.csv'),row.names=F)
+
+#huc12_df = read.csv(paste0(data_dir, 'Spatial/huc12_df.csv'))
+
+# point centroids for each HUC12
+huc12_p = st_centroid(huc12_s)
+#head(huc12_p)
+#dim(huc12_p)
+
 ```
 
 
@@ -543,7 +578,7 @@ names(wbcat)
 
 ```{r}
 
-library(StreamCatTools)
+#library(StreamCatTools)
 # 
 # options(max.print = 2000)
 # sc_get_params(param='metric_names') # List of parameters – NNI isn’t listed here yet
@@ -2314,7 +2349,7 @@ length(unique(dataRivers$COMID)) # 5609
 
 
 #---
-# DW Cyano Predictions
+# Model: DW Cyano Predictions
 * Decide what the response variable should be:
 * max_microcyst_conc_ugl, microcyst_conc_ugl
 * max_cyanotox_conc_ugl
@@ -2332,7 +2367,7 @@ nrow(datahabs_original[complete.cases(datahabs_original[,c("max_microcyst_conc_u
 
 #-----------------------------------------------------------------------------
 library(ranger)
-library(randomForest)
+#library(randomForest)
 
 RFR_cyano = subset(datahabs_original,
                    select=c(COMID,TN_Risk,TP_Risk, #TN, TP,
@@ -2419,7 +2454,7 @@ plot(datahabs_original$cyanotox_conc_ugl ~ datahabs_original$HABs_Treat_Num)
 plot(datahabs_original$max_microcyst_conc_ugl ~ datahabs_original$HABs_Treat_Num)
 plot(datahabs_original$max_cyanotox_conc_ugl ~ datahabs_original$HABs_Treat_Num)
 
-plot(RFR_cyano$Result_Risk ~ RFR_cyano$HABs_Treat_Score2)
+#plot(RFR_cyano$Result_Risk ~ RFR_cyano$HABs_Treat_Score2)
 
 ```
 
@@ -2601,19 +2636,19 @@ partialvars <- VarImpDF[order(-VarImpDF$PercIncMSE),]
 
 # DF = dataframe with response variable and all predictor variables (which was used when training the RF model)
 
-ylabel = "Response"
-
-# Code for partial dependence plots (4 separate plots in this example)
-
-par.p1 <- partial(rfr_ranger, train = trainer_rfr,
-                    pred.var=paste0(partialvars[1,1]), chull= T)
-p1 <- autoplot(par.p1, contour = TRUE, 
-              ylab=ylabel, xlab=paste0(partialvars[1,1]))+theme_bw()
-
-par.p2 <- partial(rfr_ranger, train = trainer_rfr, 
-                    pred.var=paste0(partialvars[2,1]), chull= T)
-p2 <- autoplot(par.p2, contour = TRUE, 
-              ylab=ylabel, xlab=paste0(partialvars[2,1]))+theme_bw()
+# ylabel = "Response"
+# 
+# # Code for partial dependence plots (4 separate plots in this example)
+# 
+# par.p1 <- partial(rfr_ranger, train = trainer_rfr,
+#                     pred.var=paste0(partialvars[1,1]), chull= T)
+# p1 <- autoplot(par.p1, contour = TRUE, 
+#               ylab=ylabel, xlab=paste0(partialvars[1,1]))+theme_bw()
+# 
+# par.p2 <- partial(rfr_ranger, train = trainer_rfr, 
+#                     pred.var=paste0(partialvars[2,1]), chull= T)
+# p2 <- autoplot(par.p2, contour = TRUE, 
+#               ylab=ylabel, xlab=paste0(partialvars[2,1]))+theme_bw()
 
 # par.p3 <- partial(rfr_ranger, train = trainer_rfr,
 #                     pred.var=paste0(partialvars[3,1]), chull= T)
@@ -2743,7 +2778,7 @@ length(unique(datahabs$COMID)) # 3394
 
 #Map Pred Cyano in DW
 ```{r}
-
+library(RColorBrewer)
 
 # Summarize by HUC12
 pred_cyan_hu12. = merge(pred_cyan,Cat_HUC12,by.x='COMID',by.y='COMID')
@@ -2797,6 +2832,32 @@ ggplot() +
   theme(plot.title = element_text(hjust=0.5))+
   ggtitle(map_title)
 end_time <- Sys.time(); end_time - start_time
+
+
+map3$Prediction3 = runif(nrow(map3))
+
+coords <- st_coordinates(map3)
+map3 <- map3 %>%
+  mutate(
+    X = coords[, "X"],
+    Y = coords[, "Y"]
+  )
+
+# 
+# ggplot() +
+#   #geom_sf(data = subset(map3,!is.na(Prediction3)),mapping = aes(color=Prediction3)) +
+#   geom_point(data = subset(map3,!is.na(Prediction)),
+#           aes(x = X, y = Y, color = Prediction), size = 3)+
+#   geom_sf(data=states_conus,fill=NA,color='black')+
+#   #scale_color_viridis(option="turbo",name="ug/L")+# options: viridis, magma, plasma, turbo
+#   #scale_color_gradientn(colours = myPalette(4))+
+#   #scale_colour_manual(values =mypal2,limits=map_order,name="ug/L")+
+#   theme(panel.background = element_blank())+ # remove grey background
+#   theme(axis.text = element_blank())+ # remove axis text
+#   theme(axis.ticks = element_blank())+ # remove axis text
+#   theme(plot.title = element_text(hjust=0.5))+
+#   ggtitle(map_title)
+
 
 ```
 
@@ -9073,9 +9134,9 @@ nrow (preddata100K_mean_r) # 72512     processed data
 ```{r}
 
 # For decision tree model
-library(rpart)
+#library(rpart)
 # For data visualization
-library(rpart.plot)
+#library(rpart.plot)
 # Contains the data
 #library(ISLR)
 # Get the list of data sets contained in package
@@ -9159,9 +9220,9 @@ printcp(fit.tree)
 ```{r}
 
 # For decision tree model
-library(rpart)
+#library(rpart)
 # For data visualization
-library(rpart.plot)
+#library(rpart.plot)
 # Contains the data
 #library(ISLR)
 # Get the list of data sets contained in package
@@ -9249,9 +9310,9 @@ printcp(fit.tree)
 ```{r}
 
 # For decision tree model
-library(rpart)
+#library(rpart)
 # For data visualization
-library(rpart.plot)
+#library(rpart.plot)
 # Contains the data
 #library(ISLR)
 # Get the list of data sets contained in package
@@ -9339,9 +9400,9 @@ printcp(fit.tree)
 ```{r}
 
 # For decision tree model
-library(rpart)
+#library(rpart)
 # For data visualization
-library(rpart.plot)
+#library(rpart.plot)
 # Contains the data
 #library(ISLR)
 # Get the list of data sets contained in package
@@ -9969,7 +10030,7 @@ roc.area<-function(probp,prabs) {
 Hollister & Kreakie: Associations between chlorophyll a and various microcystin health advisory concentrations
 * https://pmc.ncbi.nlm.nih.gov/articles/PMC4830210/#:~:text=In%20fact%2C%20this%20is%20a,to%20overestimate%20actual%20risk%2014.
 
-# Lake Hazard
+# Lake Hazard regression
 ```{r}
 
 #-------------------------------------------------------------------------------------------------
@@ -9982,7 +10043,7 @@ cart_m_huc = subset(datahabs_hu12,
 
 nrow(cart_m_huc) # 3164
 cart_m_huc = na.omit(cart_m_huc) # remove rows with NA
-nrow(cart_m_huc) # 2895  
+nrow(cart_m_huc) # 2895
 summary(cart_m_huc$Lake_Cyan)
 
 cart_m_huc$Result_Value = cart_m_huc$Lake_Cyan
@@ -10001,7 +10062,7 @@ cart_test= cart_m[ind_test, ]
 cart_train = cart_m[-ind_test,]
 
 #-------------------------------------------------------------------------------------------------
-# Fit Model: 
+# Fit Model:
 start_time <- Sys.time()
 rfr_lakeHAZ = ranger(Result_Value ~ .,
              data=cart_train,
@@ -10031,18 +10092,19 @@ test = cbind(data.frame(yobs=yobs),data.frame(ypreds=ypred$predictions))
 # remove Inf
 test <- test[is.finite(rowSums(test)),]
 
-r2_test = r2(test$yobs,test$ypreds) 
+r2_test = r2(test$yobs,test$ypreds)
 r2_test # 0.8036554
 
 ```
 
-# ** Lake Hazard - Chla (all locations)
+# ** Lake Hazard - Chla10 (all locations)
 * https://www.epa.gov/habs/world-health-organization-who-1999-guideline-values-cyanobacteria-freshwater
 ```{r}
 
 set.seed(14)
 
 THRESH = 10
+sample.frac = c(0.5,0.5)
 
 #--------------------------------------------------------------------------------------
 # Select Variables
@@ -10084,33 +10146,34 @@ cart_train = haz_m[-ind_test,]
 
 #-------------------------------------------------------------------------------------------------
 # Fit Model: 
-rfc_lakeHAZ = ranger(Chla_Class ~ .,
-             data=cart_train,
-             num.trees=ntree,
-             #mtry=m.try,
-             #sample.fraction=sample.frac,
-             #min.node.size=min.node,
-             #probability = TRUE, # if want predicted probabilities in output
-             importance='impurity')
+# rfc_lakeHAZ = ranger(as.factor(Chla_Class) ~ .,
+#              data=cart_train,
+#              num.trees=ntree,
+#              #mtry=m.try,
+#              #sample.fraction=sample.frac,
+#              #min.node.size=min.node,
+#              #probability = TRUE, # if want predicted probabilities in output
+#              importance='impurity')
 
-rfc_lakeHAZ_p = ranger(Chla_Class ~ .,
+rfc_lakeHAZ_p = ranger(as.factor(Chla_Class) ~ .,
              data=cart_train,
              num.trees=ntree,
              #mtry=m.try,
-             #sample.fraction=sample.frac,
+             sample.fraction=sample.frac,
              #min.node.size=min.node,
              probability = TRUE, # if want predicted probabilities in output
              importance='impurity')
 
 #-------------------------------------------------------------------------------------------------
 # Evaluate
-rfc_ranger= rfc_lakeHAZ
+#rfc_ranger= rfc_lakeHAZ
 rfc_ranger_p= rfc_lakeHAZ_p
+rfc_lakeHAZ10 = rfc_lakeHAZ_p
 
 yobs <- as.factor(cart_test$Chla_Class)
-ypred. = predict(rfc_ranger, data = cart_test)#,type='prob')
-#ypred.. = ypred.$predictions[,1]
-ypred.. = ypred.$predictions
+ypred. = predict(rfc_ranger_p, data = cart_test)#,type='prob')
+ypred.. = ypred.$predictions[,2] # for prob model
+#ypred.. = ypred.$predictions
 ypred = ifelse(ypred.. >=0.5,1,0)
 
 n <- nrow(cart_test)
@@ -10131,6 +10194,334 @@ result_df = data.frame(N=nrow(haz_m),PCC=round(pcc,1),
                        sens=round(sens,1),spec=round(spec,1),
                        gmean=round(gmean,1),AUC=round(AUC,2)
                        )
+rf_metrics_lake_haz_chl10 = result_df
+
+
+lake_haz_data_comid = haz_m_
+lake_haz_data = haz_m
+
+write_clip(result_df) 
+result_df
+
+
+```
+
+# ** Lake Hazard - Chla30 (all locations)
+* https://www.epa.gov/habs/world-health-organization-who-1999-guideline-values-cyanobacteria-freshwater
+```{r}
+
+set.seed(14)
+
+THRESH = 20
+sample.frac = c(0.5,0.5)
+
+#--------------------------------------------------------------------------------------
+# Select Variables
+haz_m_ = subset(lakeChla,
+                   select=c(COMID,Chla
+                            ,LST_YrMean,Precip_YrMean
+                            ,NPP#,P_Accumulated_ag_inputs_2007,NPP_YrMean
+                            ,Tot_Ndep_2007,Atmo_Pdep_2007,Tot_Sdep_2007
+                            ,N_CBNF_2007#,Total.Input
+                            ,N_Fert_Farm_2007,nani,RunoffWs,AgKffactWs,BFIWs
+                            ,ClayWs
+                            ,NTL,PTL # lake TN and TP concentration
+                            ,Depth
+                             ))
+
+nrow(haz_m_) # 3164
+haz_m_ = na.omit(haz_m_) # remove rows with NA
+nrow(haz_m_) # 2895  
+#summary(cart_m_huc$Lake_Cyan)
+summary(haz_m_$Chla)
+
+#cart_m_huc$Result_Value = cart_m_huc$Lake_Cyan
+
+# Create a cyan class
+# cart_m_huc$Cyan_Class = ifelse(cart_m_huc$Lake_Cyan >10000,1,0)
+# cart_m = subset(cart_m_huc,select=-c(HUC12,Lake_Cyan))
+haz_m_$Chla_Class = ifelse(haz_m_$Chla >THRESH,1,0)
+haz_m = subset(haz_m_,select=-c(COMID,Chla))
+
+
+nrow(haz_m[haz_m$Chla_Class ==0,]) # 2873
+nrow(haz_m[haz_m$Chla_Class ==1,]) # 22
+
+#-------------------------------------------------------------------------------------------------
+# Train Test split
+ind_test <- sample(nrow(haz_m), round(nrow(haz_m)*0.3))
+cart_test= haz_m[ind_test, ]
+cart_train = haz_m[-ind_test,]
+
+#-------------------------------------------------------------------------------------------------
+# Fit Model: 
+# rfc_lakeHAZ = ranger(as.factor(Chla_Class) ~ .,
+#              data=cart_train,
+#              num.trees=ntree,
+#              #mtry=m.try,
+#              #sample.fraction=sample.frac,
+#              #min.node.size=min.node,
+#              #probability = TRUE, # if want predicted probabilities in output
+#              importance='impurity')
+
+rfc_lakeHAZ_p = ranger(as.factor(Chla_Class) ~ .,
+             data=cart_train,
+             num.trees=ntree,
+             #mtry=m.try,
+             sample.fraction=sample.frac,
+             #min.node.size=min.node,
+             probability = TRUE, # if want predicted probabilities in output
+             importance='impurity')
+
+#-------------------------------------------------------------------------------------------------
+# Evaluate
+#rfc_ranger= rfc_lakeHAZ
+rfc_ranger_p= rfc_lakeHAZ_p
+rfc_lakeHAZ20 = rfc_lakeHAZ_p
+
+yobs <- as.factor(cart_test$Chla_Class)
+ypred. = predict(rfc_ranger_p, data = cart_test)#,type='prob')
+ypred.. = ypred.$predictions[,2] # for prob model
+#ypred.. = ypred.$predictions
+ypred = ifelse(ypred.. >=0.5,1,0)
+
+n <- nrow(cart_test)
+pcc  <- 100*sum(yobs == ypred) / n
+sens <- 100*sum(yobs == '1' & ypred == '1') / sum(yobs=='1')
+spec <- 100*sum(yobs == '0' & ypred == '0') / sum(yobs=='0')
+gmean = sqrt(sens*spec) # metric used if have an unbalanced dataset
+
+# pcc
+# sens
+# spec
+# gmean
+
+AUC = roc.area(as.numeric(ypred), as.numeric(as.character(yobs))) 
+
+
+result_df = data.frame(N=nrow(haz_m),PCC=round(pcc,1),
+                       sens=round(sens,1),spec=round(spec,1),
+                       gmean=round(gmean,1),AUC=round(AUC,2)
+                       )
+rf_metrics_lake_haz_chl20 = result_df
+
+
+lake_haz_data_comid = haz_m_
+lake_haz_data = haz_m
+
+write_clip(result_df) 
+result_df
+
+
+```
+
+# ** Lake Hazard - Chla30 (all locations)
+* https://www.epa.gov/habs/world-health-organization-who-1999-guideline-values-cyanobacteria-freshwater
+```{r}
+
+set.seed(14)
+
+THRESH = 30
+sample.frac = c(0.35,0.65)
+
+#--------------------------------------------------------------------------------------
+# Select Variables
+haz_m_ = subset(lakeChla,
+                   select=c(COMID,Chla
+                            ,LST_YrMean,Precip_YrMean
+                            ,NPP#,P_Accumulated_ag_inputs_2007,NPP_YrMean
+                            ,Tot_Ndep_2007,Atmo_Pdep_2007,Tot_Sdep_2007
+                            ,N_CBNF_2007#,Total.Input
+                            ,N_Fert_Farm_2007,nani,RunoffWs,AgKffactWs,BFIWs
+                            ,ClayWs
+                            ,NTL,PTL # lake TN and TP concentration
+                            ,Depth
+                             ))
+
+nrow(haz_m_) # 3164
+haz_m_ = na.omit(haz_m_) # remove rows with NA
+nrow(haz_m_) # 2895  
+#summary(cart_m_huc$Lake_Cyan)
+summary(haz_m_$Chla)
+
+#cart_m_huc$Result_Value = cart_m_huc$Lake_Cyan
+
+# Create a cyan class
+# cart_m_huc$Cyan_Class = ifelse(cart_m_huc$Lake_Cyan >10000,1,0)
+# cart_m = subset(cart_m_huc,select=-c(HUC12,Lake_Cyan))
+haz_m_$Chla_Class = ifelse(haz_m_$Chla >THRESH,1,0)
+haz_m = subset(haz_m_,select=-c(COMID,Chla))
+
+
+nrow(haz_m[haz_m$Chla_Class ==0,]) # 2873
+nrow(haz_m[haz_m$Chla_Class ==1,]) # 22
+
+#-------------------------------------------------------------------------------------------------
+# Train Test split
+ind_test <- sample(nrow(haz_m), round(nrow(haz_m)*0.3))
+cart_test= haz_m[ind_test, ]
+cart_train = haz_m[-ind_test,]
+
+#-------------------------------------------------------------------------------------------------
+# Fit Model: 
+# rfc_lakeHAZ = ranger(as.factor(Chla_Class) ~ .,
+#              data=cart_train,
+#              num.trees=ntree,
+#              #mtry=m.try,
+#              #sample.fraction=sample.frac,
+#              #min.node.size=min.node,
+#              #probability = TRUE, # if want predicted probabilities in output
+#              importance='impurity')
+
+rfc_lakeHAZ_p = ranger(as.factor(Chla_Class) ~ .,
+             data=cart_train,
+             num.trees=ntree,
+             #mtry=m.try,
+             sample.fraction=sample.frac,
+             #min.node.size=min.node,
+             probability = TRUE, # if want predicted probabilities in output
+             importance='impurity')
+
+#-------------------------------------------------------------------------------------------------
+# Evaluate
+#rfc_ranger= rfc_lakeHAZ
+rfc_ranger_p= rfc_lakeHAZ_p
+rfc_lakeHAZ30 = rfc_lakeHAZ_p
+
+yobs <- as.factor(cart_test$Chla_Class)
+ypred. = predict(rfc_ranger_p, data = cart_test)#,type='prob')
+ypred.. = ypred.$predictions[,2] # for prob model
+#ypred.. = ypred.$predictions
+ypred = ifelse(ypred.. >=0.5,1,0)
+
+n <- nrow(cart_test)
+pcc  <- 100*sum(yobs == ypred) / n
+sens <- 100*sum(yobs == '1' & ypred == '1') / sum(yobs=='1')
+spec <- 100*sum(yobs == '0' & ypred == '0') / sum(yobs=='0')
+gmean = sqrt(sens*spec) # metric used if have an unbalanced dataset
+
+# pcc
+# sens
+# spec
+# gmean
+
+AUC = roc.area(as.numeric(ypred), as.numeric(as.character(yobs))) 
+
+
+result_df = data.frame(N=nrow(haz_m),PCC=round(pcc,1),
+                       sens=round(sens,1),spec=round(spec,1),
+                       gmean=round(gmean,1),AUC=round(AUC,2)
+                       )
+rf_metrics_lake_haz_chl30 = result_df
+
+
+lake_haz_data_comid = haz_m_
+lake_haz_data = haz_m
+
+write_clip(result_df) 
+result_df
+
+
+```
+
+# ** Lake Hazard - Chla50 (all locations)
+* https://www.epa.gov/habs/world-health-organization-who-1999-guideline-values-cyanobacteria-freshwater
+```{r}
+
+set.seed(14)
+
+THRESH = 50
+sample.frac = c(0.35,0.65)
+
+#--------------------------------------------------------------------------------------
+# Select Variables
+haz_m_ = subset(lakeChla,
+                   select=c(COMID,Chla
+                            ,LST_YrMean,Precip_YrMean
+                            ,NPP#,P_Accumulated_ag_inputs_2007,NPP_YrMean
+                            ,Tot_Ndep_2007,Atmo_Pdep_2007,Tot_Sdep_2007
+                            ,N_CBNF_2007#,Total.Input
+                            ,N_Fert_Farm_2007,nani,RunoffWs,AgKffactWs,BFIWs
+                            ,ClayWs
+                            ,NTL,PTL # lake TN and TP concentration
+                            ,Depth
+                             ))
+
+nrow(haz_m_) # 3164
+haz_m_ = na.omit(haz_m_) # remove rows with NA
+nrow(haz_m_) # 2895  
+#summary(cart_m_huc$Lake_Cyan)
+summary(haz_m_$Chla)
+
+#cart_m_huc$Result_Value = cart_m_huc$Lake_Cyan
+
+# Create a cyan class
+# cart_m_huc$Cyan_Class = ifelse(cart_m_huc$Lake_Cyan >10000,1,0)
+# cart_m = subset(cart_m_huc,select=-c(HUC12,Lake_Cyan))
+haz_m_$Chla_Class = ifelse(haz_m_$Chla >THRESH,1,0)
+haz_m = subset(haz_m_,select=-c(COMID,Chla))
+
+
+nrow(haz_m[haz_m$Chla_Class ==0,]) # 2873
+nrow(haz_m[haz_m$Chla_Class ==1,]) # 22
+
+#-------------------------------------------------------------------------------------------------
+# Train Test split
+ind_test <- sample(nrow(haz_m), round(nrow(haz_m)*0.3))
+cart_test= haz_m[ind_test, ]
+cart_train = haz_m[-ind_test,]
+
+#-------------------------------------------------------------------------------------------------
+# Fit Model: 
+# rfc_lakeHAZ = ranger(as.factor(Chla_Class) ~ .,
+#              data=cart_train,
+#              num.trees=ntree,
+#              #mtry=m.try,
+#              #sample.fraction=sample.frac,
+#              #min.node.size=min.node,
+#              #probability = TRUE, # if want predicted probabilities in output
+#              importance='impurity')
+
+rfc_lakeHAZ_p = ranger(as.factor(Chla_Class) ~ .,
+             data=cart_train,
+             num.trees=ntree,
+             #mtry=m.try,
+             sample.fraction=sample.frac,
+             #min.node.size=min.node,
+             probability = TRUE, # if want predicted probabilities in output
+             importance='impurity')
+
+#-------------------------------------------------------------------------------------------------
+# Evaluate
+#rfc_ranger= rfc_lakeHAZ
+rfc_ranger_p= rfc_lakeHAZ_p
+rfc_lakeHAZ50 = rfc_lakeHAZ_p
+
+yobs <- as.factor(cart_test$Chla_Class)
+ypred. = predict(rfc_ranger_p, data = cart_test)#,type='prob')
+ypred.. = ypred.$predictions[,2] # for prob model
+#ypred.. = ypred.$predictions
+ypred = ifelse(ypred.. >=0.5,1,0)
+
+n <- nrow(cart_test)
+pcc  <- 100*sum(yobs == ypred) / n
+sens <- 100*sum(yobs == '1' & ypred == '1') / sum(yobs=='1')
+spec <- 100*sum(yobs == '0' & ypred == '0') / sum(yobs=='0')
+gmean = sqrt(sens*spec) # metric used if have an unbalanced dataset
+
+# pcc
+# sens
+# spec
+# gmean
+
+AUC = roc.area(as.numeric(ypred), as.numeric(as.character(yobs))) 
+
+
+result_df = data.frame(N=nrow(haz_m),PCC=round(pcc,1),
+                       sens=round(sens,1),spec=round(spec,1),
+                       gmean=round(gmean,1),AUC=round(AUC,2)
+                       )
+rf_metrics_lake_haz_chl50 = result_df
 
 
 lake_haz_data_comid = haz_m_
@@ -10147,6 +10538,10 @@ result_df
 ```{r}
 
 set.seed(17) # 14 for 10,000
+THRESH = 20000
+sample.frac = c(0.45,0.55)
+
+
 #--------------------------------------------------------------------------------------
 # Select Variables
 haz_m_ = subset(cyanLake,
@@ -10167,7 +10562,7 @@ nrow(haz_m_) # 2895
 summary(haz_m_$Cyan)
 
 # Create a cyan class
-haz_m_$Cyan_Class = ifelse(haz_m_$Cyan >20000,1,0)
+haz_m_$Cyan_Class = ifelse(haz_m_$Cyan >THRESH,1,0)
 haz_m = subset(haz_m_,select=-c(COMID,Cyan))
 
 
@@ -10182,33 +10577,33 @@ cart_train = haz_m[-ind_test,]
 
 #-------------------------------------------------------------------------------------------------
 # Fit Model: 
-rfc_lakeHAZ = ranger(Cyan_Class ~ .,
-             data=cart_train,
-             num.trees=ntree,
-             #mtry=m.try,
-             #sample.fraction=sample.frac,
-             #min.node.size=min.node,
-             #probability = TRUE, # if want predicted probabilities in output
-             importance='impurity')
+# rfc_lakeHAZ = ranger(as.factor(Cyan_Class) ~ .,
+#              data=cart_train,
+#              num.trees=ntree,
+#              #mtry=m.try,
+#              #sample.fraction=sample.frac,
+#              #min.node.size=min.node,
+#              #probability = TRUE, # if want predicted probabilities in output
+#              importance='impurity')
 
-rfc_lakeHAZ_p = ranger(Cyan_Class ~ .,
+rfc_lakeHAZ_p = ranger(as.factor(Cyan_Class) ~ .,
              data=cart_train,
              num.trees=ntree,
              #mtry=m.try,
-             #sample.fraction=sample.frac,
+             sample.fraction=sample.frac,
              #min.node.size=min.node,
              probability = TRUE, # if want predicted probabilities in output
              importance='impurity')
 
 #-------------------------------------------------------------------------------------------------
 # Evaluate
-rfc_ranger= rfc_lakeHAZ
+#rfc_ranger= rfc_lakeHAZ
 rfc_ranger_p= rfc_lakeHAZ_p
 
 yobs <- as.factor(cart_test$Cyan_Class)
-ypred. = predict(rfc_ranger, data = cart_test)#,type='prob')
-#ypred.. = ypred.$predictions[,1]
-ypred.. = ypred.$predictions
+ypred. = predict(rfc_ranger_p, data = cart_test)#,type='prob')
+ypred.. = ypred.$predictions[,1] # for prob model
+#ypred.. = ypred.$predictions
 ypred = ifelse(ypred.. >=0.5,1,0)
 
 n <- nrow(cart_test)
@@ -10229,13 +10624,15 @@ result_df = data.frame(N=nrow(haz_m),PCC=round(pcc,1),
                        sens=round(sens,1),spec=round(spec,1),
                        gmean=round(gmean,1),AUC=round(AUC,2)
                        )
+rf_metrics_lake_haz_cyan = result_df
+
 write_clip(result_df) 
 result_df
 
 
 ```
 
-# * Lake Hazard - binary (PWS locations)
+# Lake Hazard - binary (PWS locations)
 * https://www.epa.gov/habs/world-health-organization-who-1999-guideline-values-cyanobacteria-freshwater
 ```{r}
 
@@ -10321,6 +10718,9 @@ result_df = data.frame(N=nrow(cart_m),PCC=round(pcc,1),
                        sens=round(sens,1),spec=round(spec,1),
                        gmean=round(gmean,1),AUC=round(AUC,2)
                        )
+
+rf_metrics_lake_haz = result_df
+
 write_clip(result_df) 
 result_df
 
@@ -10624,6 +11024,9 @@ result_df = data.frame(N=nrow(cart_m),PCC=round(pcc,1),
                        sens=round(sens,1),spec=round(spec,1),
                        gmean=round(gmean,1),AUC=round(AUC,2)
                        )
+
+rf_metrics_lake_sus = result_df
+
 write_clip(result_df) 
 result_df
 
@@ -10696,12 +11099,14 @@ r2_test # 0.8036554
 
 ```
 
-# **River Hazard - binary (all locations)
+# **River Hazard - chl10 (all locations)
 * https://www.epa.gov/habs/world-health-organization-who-1999-guideline-values-cyanobacteria-freshwater
 ```{r}
 
-set.seed(17) #17 for threshold of 10 (max), 12 for thresh of 25 (mean), 17 for 30
+set.seed(12) #17 for threshold of 10 (max), 12 for thresh of 25 (mean), 17 for 30
 THRESH = 10
+sample.frac = c(0.45,0.55)
+
 #--------------------------------------------------------------------------------------
 # Select Variables
 rf_r_cat = subset(hazard_r_cat,
@@ -10757,42 +11162,35 @@ class_counts <- table(cart_train$Chla_Class)
 # Calculate weights: higher weight for the less frequent class(es)
 class_weights_vector <- n_samples / (n_classes * class_counts)
 
+
 # rfc_riverHAZ = ranger(as.factor(Chla_Class) ~ .,
 #              data=cart_train,
 #              num.trees=ntree,
-#              class.weights=class_weights_vector,
+#              #class.weights=class_weights_vector,
 #              #mtry=m.try,
-#              sample.fraction=c(1,1),
+#              #sample.fraction=c(1,1),
 #              #min.node.size=min.node,
 #              importance='impurity')
 
-rfc_riverHAZ = ranger(Chla_Class ~ .,
-             data=cart_train,
-             num.trees=ntree,
-             #class.weights=class_weights_vector,
-             #mtry=m.try,
-             #sample.fraction=c(1,1),
-             #min.node.size=min.node,
-             importance='impurity')
-
-rfc_riverHAZ_p = ranger(Chla_Class ~ .,
+rfc_riverHAZ_p = ranger(as.factor(Chla_Class) ~ .,
              data=cart_train,
              num.trees=ntree,
              #mtry=m.try,
-             #sample.fraction=sample.frac,
+             sample.fraction=sample.frac,
              #min.node.size=min.node,
              probability = TRUE, # if want predicted probabilities in output
              importance='impurity')
 
 #-------------------------------------------------------------------------------------------------
 # Evaluate
-rfc_ranger= rfc_riverHAZ
+#rfc_ranger= rfc_riverHAZ
 rfc_ranger_p= rfc_riverHAZ_p
+rfc_riverHAZ10 = rfc_riverHAZ_p
 
 yobs <- as.factor(cart_test$Chla_Class)
-ypred. = predict(rfc_ranger, data = cart_test)#,type='prob')
-#ypred.. = ypred.$predictions[,1]
-ypred.. = ypred.$predictions
+ypred. = predict(rfc_ranger_p, data = cart_test)#,type='prob')
+ypred.. = ypred.$predictions[,2] # for prob model
+#ypred.. = ypred.$predictions
 ypred = ifelse(as.numeric(as.character(ypred..)) >=0.5,1,0)
 
 n <- nrow(cart_test)
@@ -10809,12 +11207,360 @@ result_df = data.frame(N=nrow(rf_r),PCC=round(pcc,1),
                        sens=round(sens,1),spec=round(spec,1),
                        gmean=round(gmean,1),AUC=round(AUC,2)
                        )
+rf_metrics_river_haz_chl10 = result_df
+
 write_clip(result_df) 
 result_df
 
 ```
 
-# *River Hazard - binary (PWS locations)
+# **River Hazard - chl20 (all locations)
+* https://www.epa.gov/habs/world-health-organization-who-1999-guideline-values-cyanobacteria-freshwater
+```{r}
+
+set.seed(12) #17 for threshold of 10 (max), 12 for thresh of 25 (mean), 17 for 30
+THRESH = 20
+sample.frac = c(0.35,0.65)
+
+#--------------------------------------------------------------------------------------
+# Select Variables
+rf_r_cat = subset(hazard_r_cat,
+                   select=c(COMID,max_chla_ugl,mean_chla_ugl
+                            ,tn_cat_ugl,tp_cat_ugl#,naniws
+                            #,permcat,SandCat,AgDrain_pctCat
+                            ,Hillslope_PctCat,NHDslope_Pct_Cat,BFICat#SLOPE_nhd,
+                            ,runoffws,tmean9120cat,precip9120cat
+                            ,FertCat,CBNFCat#,AgKffactCat#,#,HydrlCondCat#
+                            ,N_Surp_2017ws,P_Surp_2017ws
+                            ,PctForest2019Cat,mean_flow
+                            ,ElevCat#,PctCrop2019Cat
+                            ,N_TW2012Ws,S_TW2012Ws,NANI_kgkm2_Ws
+                            ,p_dep_2012ws
+                             ))
+
+# Merge on River Chla
+length(unique(rf_r_cat$HUC12)) # 11147
+nrow(rf_r_cat) # 7273
+
+
+rf_r_cat = na.omit(rf_r_cat) # remove rows with NA
+nrow(rf_r_cat) # 10904  
+
+# Create a cyan class
+summary(rf_r_cat$max_chla_ugl)
+rf_r_cat$Chla_Class = ifelse(rf_r_cat$max_chla_ugl >THRESH,1,0)
+rf_r = subset(rf_r_cat,select=-c(COMID,max_chla_ugl,mean_chla_ugl))
+# rf_r_cat$Chla_Class = ifelse(rf_r_cat$mean_chla_ugl >30,1,0)
+# rf_r = subset(rf_r_cat,select=-c(COMID,mean_chla_ugl,max_chla_ugl))
+
+
+nrow(rf_r[rf_r$Chla_Class ==0,]) # 5418
+nrow(rf_r[rf_r$Chla_Class ==1,]) # 1336
+
+#-------------------------------------------------------------------------------------------------
+# Train Test split
+ind_test <- sample(nrow(rf_r), round(nrow(rf_r)*0.3))
+cart_test= rf_r[ind_test, ]
+cart_train = rf_r[-ind_test,]
+
+#-------------------------------------------------------------------------------------------------
+# Fit Model: 
+
+#sample.frac = nrow(cart_train[cart_train$Chla_Class ==1,]) # 1336
+# Calculate class weights inversely proportional to class frequencies
+# A common method is total observations / (number of classes * observations in class)
+n_samples <- nrow(cart_train)
+n_classes <- length(unique(cart_train$Chla_Class))
+class_counts <- table(cart_train$Chla_Class)
+
+# Calculate weights: higher weight for the less frequent class(es)
+class_weights_vector <- n_samples / (n_classes * class_counts)
+
+
+
+# rfc_riverHAZ = ranger(as.factor(Chla_Class) ~ .,
+#              data=cart_train,
+#              num.trees=ntree,
+#              #class.weights=class_weights_vector,
+#              #mtry=m.try,
+#              sample.fraction=sample.frac,
+#              #min.node.size=min.node,
+#              importance='impurity')
+
+rfc_riverHAZ_p = ranger(as.factor(Chla_Class) ~ .,
+             data=cart_train,
+             num.trees=ntree,
+             #mtry=m.try,
+             sample.fraction=sample.frac,
+             #class.weights=class_weights_vector,
+             #min.node.size=min.node,
+             probability = TRUE, # if want predicted probabilities in output
+             importance='impurity')
+
+#-------------------------------------------------------------------------------------------------
+# Evaluate
+#rfc_ranger= rfc_riverHAZ
+rfc_ranger_p= rfc_riverHAZ_p
+rfc_riverHAZ20 = rfc_riverHAZ_p
+
+yobs <- as.factor(cart_test$Chla_Class)
+ypred. = predict(rfc_ranger_p, data = cart_test)#,type='prob')
+ypred.. = ypred.$predictions[,2] # if using prob model
+#ypred.. = ypred.$predictions
+ypred = ifelse(as.numeric(as.character(ypred..)) >=0.5,1,0)
+
+n <- nrow(cart_test)
+pcc  <- 100*sum(yobs == ypred) / n
+sens <- 100*sum(yobs == '1' & ypred == '1') / sum(yobs=='1')
+spec <- 100*sum(yobs == '0' & ypred == '0') / sum(yobs=='0')
+gmean = sqrt(sens*spec) # metric used if have an unbalanced dataset
+
+
+AUC = roc.area(as.numeric(ypred), as.numeric(as.character(yobs))) 
+
+
+result_df = data.frame(N=nrow(rf_r),PCC=round(pcc,1),
+                       sens=round(sens,1),spec=round(spec,1),
+                       gmean=round(gmean,1),AUC=round(AUC,2)
+                       )
+rf_metrics_river_haz_chl20 = result_df
+
+write_clip(result_df) 
+result_df
+
+```
+
+# **River Hazard - chl30 (all locations)
+* https://www.epa.gov/habs/world-health-organization-who-1999-guideline-values-cyanobacteria-freshwater
+```{r}
+
+set.seed(13) #17 for threshold of 10 (max), 12 for thresh of 25 (mean), 17 for 30
+THRESH = 30
+sample.frac = c(0.3,0.7)
+
+#--------------------------------------------------------------------------------------
+# Select Variables
+rf_r_cat = subset(hazard_r_cat,
+                   select=c(COMID,max_chla_ugl,mean_chla_ugl
+                            ,tn_cat_ugl,tp_cat_ugl#,naniws
+                            #,permcat,SandCat,AgDrain_pctCat
+                            ,Hillslope_PctCat,NHDslope_Pct_Cat,BFICat#SLOPE_nhd,
+                            ,runoffws,tmean9120cat,precip9120cat
+                            ,FertCat,CBNFCat#,AgKffactCat#,#,HydrlCondCat#
+                            ,N_Surp_2017ws,P_Surp_2017ws
+                            ,PctForest2019Cat,mean_flow
+                            ,ElevCat#,PctCrop2019Cat
+                            ,N_TW2012Ws,S_TW2012Ws,NANI_kgkm2_Ws
+                            ,p_dep_2012ws
+                             ))
+
+# Merge on River Chla
+length(unique(rf_r_cat$HUC12)) # 11147
+nrow(rf_r_cat) # 7273
+
+
+rf_r_cat = na.omit(rf_r_cat) # remove rows with NA
+nrow(rf_r_cat) # 10904  
+
+# Create a cyan class
+summary(rf_r_cat$max_chla_ugl)
+rf_r_cat$Chla_Class = ifelse(rf_r_cat$max_chla_ugl >THRESH,1,0)
+rf_r = subset(rf_r_cat,select=-c(COMID,max_chla_ugl,mean_chla_ugl))
+# rf_r_cat$Chla_Class = ifelse(rf_r_cat$mean_chla_ugl >30,1,0)
+# rf_r = subset(rf_r_cat,select=-c(COMID,mean_chla_ugl,max_chla_ugl))
+
+
+nrow(rf_r[rf_r$Chla_Class ==0,]) # 5418
+nrow(rf_r[rf_r$Chla_Class ==1,]) # 1336
+
+#-------------------------------------------------------------------------------------------------
+# Train Test split
+ind_test <- sample(nrow(rf_r), round(nrow(rf_r)*0.3))
+cart_test= rf_r[ind_test, ]
+cart_train = rf_r[-ind_test,]
+
+#-------------------------------------------------------------------------------------------------
+# Fit Model: 
+
+#sample.frac = nrow(cart_train[cart_train$Chla_Class ==1,]) # 1336
+
+# Calculate class weights inversely proportional to class frequencies
+# A common method is total observations / (number of classes * observations in class)
+n_samples <- nrow(cart_train)
+n_classes <- length(unique(cart_train$Chla_Class))
+class_counts <- table(cart_train$Chla_Class)
+
+# Calculate weights: higher weight for the less frequent class(es)
+class_weights_vector <- n_samples / (n_classes * class_counts)
+
+
+# rfc_riverHAZ = ranger(as.factor(Chla_Class) ~ .,
+#              data=cart_train,
+#              num.trees=ntree,
+#              #class.weights=class_weights_vector,
+#              #mtry=m.try,
+#              #sample.fraction=c(1,1),
+#              #min.node.size=min.node,
+#              importance='impurity')
+
+rfc_riverHAZ_p = ranger(as.factor(Chla_Class) ~ .,
+             data=cart_train,
+             num.trees=ntree,
+             #mtry=m.try,
+             sample.fraction=sample.frac,
+             #min.node.size=min.node,
+             probability = TRUE, # if want predicted probabilities in output
+             importance='impurity')
+
+#-------------------------------------------------------------------------------------------------
+# Evaluate
+#rfc_ranger= rfc_riverHAZ
+rfc_ranger_p= rfc_riverHAZ_p
+rfc_riverHAZ30 = rfc_riverHAZ_p
+
+yobs <- as.factor(cart_test$Chla_Class)
+ypred. = predict(rfc_riverHAZ_p, data = cart_test)#,type='prob')
+ypred.. = ypred.$predictions[,2] # for prob model
+#ypred.. = ypred.$predictions
+ypred = ifelse(as.numeric(as.character(ypred..)) >=0.5,1,0)
+
+n <- nrow(cart_test)
+pcc  <- 100*sum(yobs == ypred) / n
+sens <- 100*sum(yobs == '1' & ypred == '1') / sum(yobs=='1')
+spec <- 100*sum(yobs == '0' & ypred == '0') / sum(yobs=='0')
+gmean = sqrt(sens*spec) # metric used if have an unbalanced dataset
+
+
+AUC = roc.area(as.numeric(ypred), as.numeric(as.character(yobs))) 
+
+
+result_df = data.frame(N=nrow(rf_r),PCC=round(pcc,1),
+                       sens=round(sens,1),spec=round(spec,1),
+                       gmean=round(gmean,1),AUC=round(AUC,2)
+                       )
+rf_metrics_river_haz_chl30 = result_df
+
+write_clip(result_df) 
+result_df
+
+```
+
+# **River Hazard - chl50 (all locations)
+* https://www.epa.gov/habs/world-health-organization-who-1999-guideline-values-cyanobacteria-freshwater
+```{r}
+
+set.seed(13) #17 for threshold of 10 (max), 12 for thresh of 25 (mean), 17 for 30
+THRESH = 50
+sample.frac = c(0.2,0.8)
+
+#--------------------------------------------------------------------------------------
+# Select Variables
+rf_r_cat = subset(hazard_r_cat,
+                   select=c(COMID,max_chla_ugl,mean_chla_ugl
+                            ,tn_cat_ugl,tp_cat_ugl#,naniws
+                            #,permcat,SandCat,AgDrain_pctCat
+                            ,Hillslope_PctCat,NHDslope_Pct_Cat,BFICat#SLOPE_nhd,
+                            ,runoffws,tmean9120cat,precip9120cat
+                            ,FertCat,CBNFCat#,AgKffactCat#,#,HydrlCondCat#
+                            ,N_Surp_2017ws,P_Surp_2017ws
+                            ,PctForest2019Cat,mean_flow
+                            ,ElevCat#,PctCrop2019Cat
+                            ,N_TW2012Ws,S_TW2012Ws,NANI_kgkm2_Ws
+                            ,p_dep_2012ws
+                             ))
+
+# Merge on River Chla
+length(unique(rf_r_cat$HUC12)) # 11147
+nrow(rf_r_cat) # 7273
+
+
+rf_r_cat = na.omit(rf_r_cat) # remove rows with NA
+nrow(rf_r_cat) # 10904  
+
+# Create a cyan class
+summary(rf_r_cat$max_chla_ugl)
+rf_r_cat$Chla_Class = ifelse(rf_r_cat$max_chla_ugl >THRESH,1,0)
+rf_r = subset(rf_r_cat,select=-c(COMID,max_chla_ugl,mean_chla_ugl))
+# rf_r_cat$Chla_Class = ifelse(rf_r_cat$mean_chla_ugl >30,1,0)
+# rf_r = subset(rf_r_cat,select=-c(COMID,mean_chla_ugl,max_chla_ugl))
+
+
+nrow(rf_r[rf_r$Chla_Class ==0,]) # 5418
+nrow(rf_r[rf_r$Chla_Class ==1,]) # 1336
+
+#-------------------------------------------------------------------------------------------------
+# Train Test split
+ind_test <- sample(nrow(rf_r), round(nrow(rf_r)*0.3))
+cart_test= rf_r[ind_test, ]
+cart_train = rf_r[-ind_test,]
+
+#-------------------------------------------------------------------------------------------------
+# Fit Model: 
+
+#sample.frac = nrow(cart_train[cart_train$Chla_Class ==1,]) # 1336
+
+# Calculate class weights inversely proportional to class frequencies
+# A common method is total observations / (number of classes * observations in class)
+n_samples <- nrow(cart_train)
+n_classes <- length(unique(cart_train$Chla_Class))
+class_counts <- table(cart_train$Chla_Class)
+
+# Calculate weights: higher weight for the less frequent class(es)
+class_weights_vector <- n_samples / (n_classes * class_counts)
+
+
+# rfc_riverHAZ = ranger(as.factor(Chla_Class) ~ .,
+#              data=cart_train,
+#              num.trees=ntree,
+#              #class.weights=class_weights_vector,
+#              #mtry=m.try,
+#              #sample.fraction=c(1,1),
+#              #min.node.size=min.node,
+#              importance='impurity')
+
+rfc_riverHAZ_p = ranger(as.factor(Chla_Class) ~ .,
+             data=cart_train,
+             num.trees=ntree,
+             #mtry=m.try,
+             sample.fraction=sample.frac,
+             #min.node.size=min.node,
+             probability = TRUE, # if want predicted probabilities in output
+             importance='impurity')
+
+#-------------------------------------------------------------------------------------------------
+# Evaluate
+#rfc_ranger= rfc_riverHAZ
+rfc_ranger_p= rfc_riverHAZ_p
+rfc_riverHAZ50 = rfc_riverHAZ_p
+
+yobs <- as.factor(cart_test$Chla_Class)
+ypred. = predict(rfc_riverHAZ_p, data = cart_test)#,type='prob')
+ypred.. = ypred.$predictions[,2] # for prob model
+#ypred.. = ypred.$predictions
+ypred = ifelse(as.numeric(as.character(ypred..)) >=0.5,1,0)
+
+n <- nrow(cart_test)
+pcc  <- 100*sum(yobs == ypred) / n
+sens <- 100*sum(yobs == '1' & ypred == '1') / sum(yobs=='1')
+spec <- 100*sum(yobs == '0' & ypred == '0') / sum(yobs=='0')
+gmean = sqrt(sens*spec) # metric used if have an unbalanced dataset
+
+
+AUC = roc.area(as.numeric(ypred), as.numeric(as.character(yobs))) 
+
+
+result_df = data.frame(N=nrow(rf_r),PCC=round(pcc,1),
+                       sens=round(sens,1),spec=round(spec,1),
+                       gmean=round(gmean,1),AUC=round(AUC,2)
+                       )
+rf_metrics_river_haz_chl50 = result_df
+
+write_clip(result_df) 
+result_df
+
+```
+
+# River Hazard - binary (PWS locations)
 * https://www.epa.gov/habs/world-health-organization-who-1999-guideline-values-cyanobacteria-freshwater
 ```{r}
 
@@ -11186,6 +11932,8 @@ result_df = data.frame(N=nrow(cart_r),PCC=round(pcc,1),
                        sens=round(sens,1),spec=round(spec,1),
                        gmean=round(gmean,1),AUC=round(AUC,2)
                        )
+rf_metrics_river_sus = result_df
+
 write_clip(result_df) 
 result_df
 
@@ -11193,10 +11941,12 @@ result_df
 ```
 
 #--
-# * PWS Susceptibility (All PWSs) - binary
+# ** PWS Susceptibility (All PWSs) - binary
 ```{r}
 
 set.seed(14) # 15 originally, 14 if no purchase_yn
+
+sample.frac = c(0.5,0.5)
 
 
 cyano_pws = read.csv(paste0(shiny_dir,'SDWIS_UCMR_Cyano_PWS.csv'))
@@ -11270,20 +12020,20 @@ cart_train = cart_m[-ind_test,]
 
 #-------------------------------------------------------------------------------------------------
 # Fit Model: 
-rfc_PWS_SUSC = ranger(Cyan_Class ~ .,
-             data=cart_train,
-             num.trees=ntree,
-             #mtry=m.try,
-             #sample.fraction=sample.frac,
-             #min.node.size=min.node,
-             #probability = TRUE, # if want predicted probabilities in output
-             importance='impurity')
+# rfc_PWS_SUSC = ranger(Cyan_Class ~ .,
+#              data=cart_train,
+#              num.trees=ntree,
+#              #mtry=m.try,
+#              #sample.fraction=sample.frac,
+#              #min.node.size=min.node,
+#              #probability = TRUE, # if want predicted probabilities in output
+#              importance='impurity')
 
-rfc_PWS_SUSC_p = ranger(Cyan_Class ~ .,
+rfc_PWS_SUSC_p = ranger(as.factor(Cyan_Class) ~ .,
              data=cart_train,
              num.trees=ntree,
              #mtry=m.try,
-             #sample.fraction=sample.frac,
+             sample.fraction=sample.frac,
              #min.node.size=min.node,
              probability = TRUE, # if want predicted probabilities in output
              importance='impurity')
@@ -11291,13 +12041,14 @@ rfc_PWS_SUSC_p = ranger(Cyan_Class ~ .,
 
 #-------------------------------------------------------------------------------------------------
 # Evaluate
-rfc_ranger= rfc_PWS_SUSC
+#rfc_ranger= rfc_PWS_SUSC
 rfc_ranger_p= rfc_PWS_SUSC_p
+rfc_ranger_PWS_sus = rfc_PWS_SUSC_p
 
 yobs <- as.factor(cart_test$Cyan_Class)
-ypred. = predict(rfc_ranger, data = cart_test)#,type='prob')
-#ypred.. = ypred.$predictions[,1]
-ypred.. = ypred.$predictions
+ypred. = predict(rfc_PWS_SUSC_p, data = cart_test)#,type='prob')
+ypred.. = ypred.$predictions[,2] # for prob model
+#ypred.. = ypred.$predictions
 ypred = ifelse(ypred.. >=0.5,1,0)
 
 n <- nrow(cart_test)
@@ -11314,6 +12065,8 @@ result_df = data.frame(N=nrow(cart_m),PCC=round(pcc,1),
                        sens=round(sens,1),spec=round(spec,1),
                        gmean=round(gmean,1),AUC=round(AUC,2)
                        )
+rf_metrics_PWS_sus = result_df
+
 write_clip(result_df) 
 result_df
 
@@ -11567,7 +12320,7 @@ grid.arrange(p1,p2,p3,p4,p5,p6,p7,p8, nrow=2,ncol=4)
 
 
 #--
-# * MAP PWS Lake Hazard (based on Chla measurements)
+# MAP PWS Lake Hazard (based on Chla measurements)
 ```{r}
 
 #()()()()()()()()()()()()()()()()
@@ -11630,15 +12383,15 @@ end_time <- Sys.time(); end_time - start_time
 ```{r}
 
 #()()()()()()()()()()()()()()()()
-map_title = "Predicted Hazard of Cyanobacteria above health threshold\n in PWS Lakes"
-#map_title = "Predicted Index of Chlorophyll-a above health threshold \n in PWS Lakes"
+#map_title = "Predicted Hazard of Cyanobacteria above health threshold\n in PWS Lakes"
+map_title = "Predicted Index of Chlorophyll-a above health threshold \n in PWS Lakes"
 
-rfc_pred = rfc_lakeHAZ # rfc_riverSUSC, rfc_lakeSUSC
+rfc_pred = rfc_lakeHAZ50 # rfc_riverSUSC, rfc_lakeSUSC
 
 lakeChla_huc12_pws. = unique(subset(lakeChla_huc12_pws,select=-c(Chla,COMID,X,wbCOMID,catCOMID)))
 cyanLake_hu12_pws. = unique(subset(cyanLake_hu12_pws,select=-c(Cyan,COMID,wbCOMID,catCOMID)))
 
-predictData = cyanLake_hu12_pws. # preddata_mean, lakeChla_huc12_pws., cyanLake_hu12_pws.
+predictData = lakeChla_huc12_pws. # preddata_mean, lakeChla_huc12_pws., cyanLake_hu12_pws.
 #()()()()()()()()()()()()()()()()
 
 predictData2 = as.data.frame(subset(predictData,select=-c(HUC12)))
@@ -11648,7 +12401,7 @@ setdiff(names(rfc_pred$variable.importance),colnames(predictData)) # gives not m
 
 predict1 = predict(rfc_pred,data = predictData2)
 
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Prediction"
 
 # Merge back on HUC12s
@@ -11656,6 +12409,8 @@ pred_all = cbind(predictData$HUC12 ,preds)
 names(pred_all)[1] = 'HUC12'
 
 nrow(pred_all)  # 35148 
+
+#pred_all$Prediction = 1-pred_all$Prediction
 
 # Merge on Spatial Data
 map1 = merge(pred_all,huc12_p[,c('HUC12','geometry')],by='HUC12',all.x=T)
@@ -11744,7 +12499,7 @@ end_time <- Sys.time(); end_time - start_time
 #map_title = "Predicted Hazard of HABs in PWS Rivers\n(using chlorophyll-a measurements)"
 map_title = "Predicted Hazard of Chlorophyll-a above health threshold \n in PWS Rivers"
 
-rfr_pred = rfc_riverHAZ  # rfc_riverSUSC, rfc_lakeSUSC
+rfr_pred = rfc_riverHAZ50  # rfc_riverSUSC, rfc_lakeSUSC
 predictData = preddata_mean_r
 #()()()()()()()()()()()()()()()()
 
@@ -11756,7 +12511,7 @@ setdiff(names(rfr_pred$variable.importance),colnames(predictData)) # gives not m
 
 predict1 = predict(rfr_pred,data = predictData2)
 
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Prediction"
 
 # Merge back on HUC12s
@@ -11847,22 +12602,25 @@ end_time <- Sys.time(); end_time - start_time
 ```{r}
 
 #()()()()()()()()()()()()()()()()
-map_title = "Predicted Hazard of Cyanobacteria above threshold\n in all Possible Lakes"
-#map_title = "Predicted Hazard of Chlorophyll-a above threshold\n in all Possible Lakes"
+#map_title = "Predicted Hazard of Cyanobacteria above threshold\n in all Possible Lakes"
+map_title = "Predicted Hazard of Chlorophyll-a above threshold\n in all Possible Lakes"
 
-rfr_pred = rfc_lakeHAZ # rfc_riverSUSC, rfc_lakeSUSC
+rfr_pred = rfc_lakeHAZ20 # rfc_riverSUSC, rfc_lakeSUSC
 lakeChla_huc12. = unique(subset(lakeChla_huc12,select=-c(Chla,COMID,X,wbCOMID,catCOMID)))
 cyanLake_hu12. = unique(subset(cyanLake_hu12,select=-c(Cyan,COMID,wbCOMID,catCOMID)))
 
-predictData = cyanLake_hu12. # preddata100K_mean, lakeChla_huc12., cyanLake_hu12.
+predictData = lakeChla_huc12. # preddata100K_mean, lakeChla_huc12., cyanLake_hu12.
 #()()()()()()()()()()()()()()()()
 
 predictData2 = as.data.frame(subset(predictData,select=-c(HUC12)))
 dim(predictData2)
 
+setdiff(names(rfr_pred$variable.importance),colnames(predictData)) # gives not matching
+
+
 predict1 = predict(rfr_pred,data = predictData2)
 
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Prediction"
 
 # Merge back on HUC12s
@@ -11962,7 +12720,7 @@ ggplot() +
 
 #()()()()()()()()()()()()()()()()
 map_title = "Predicted Hazard of HABs in All Possible Rivers\n(using chlorophyll-a measurements)"
-rfr_pred = rfc_riverHAZ  # rfc_riverSUSC, rfc_lakeSUSC
+rfr_pred = rfc_riverHAZ20  # rfc_riverSUSC, rfc_lakeSUSC
 predictData = preddata100K_mean_r
 #()()()()()()()()()()()()()()()()
 
@@ -11971,7 +12729,7 @@ dim(predictData2)
 
 predict1 = predict(rfr_pred,data = predictData2)
 
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Prediction"
 
 # Merge back on HUC12s
@@ -12237,6 +12995,10 @@ max(test2$All_Viol_Freq)
 # Lake HABs-DW Calc - PWS Only (All PWS used for Susc RF)
 ```{r}
 
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+rfc_lakeHAZ = rfc_lakeHAZ10
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
 lakeChla_huc12_pws. = unique(subset(lakeChla_huc12_pws,select=-c(Chla,COMID,X,wbCOMID,catCOMID)))
 cyanLake_hu12_pws. = unique(subset(cyanLake_hu12_pws,select=-c(Cyan,COMID,wbCOMID,catCOMID)))
 
@@ -12249,17 +13011,17 @@ rfr_pred = rfc_lakeHAZ # rfc_riverSUSC, rfc_lakeSUSC
 predictData1 = as.data.frame(subset(PredDataSet,select=-c(HUC12)))
 setdiff(names(rfr_pred$variable.importance),colnames(predictData2)) 
 predict1 = predict(rfr_pred,data = predictData1)
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Pred_Lake_HAZ"
 pred_lakeHAZ = cbind(PredDataSet$HUC12 ,preds) # Merge back on HUC12s
 names(pred_lakeHAZ)[1] = 'HUC12'
 
 #-------------------------------------------------------------------------------
 # Predicted Lake DW Susceptibility
-rfr_pred = rfc_PWS_SUSC # rfc_lakeSUSC, rfc_PWS_SUSC
+rfr_pred = rfc_PWS_SUSC_p # rfc_lakeSUSC, rfc_PWS_SUSC
 predictData3 = as.data.frame(subset(PredDataSet2,select=-c(HUC12)))
 predict1 = predict(rfr_pred,data = predictData3)
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Pred_Lake_SUSC"
 pred_lakeSUSC = cbind(PredDataSet2$HUC12 ,preds) # Merge back on HUC12s
 names(pred_lakeSUSC)[1] = 'HUC12'
@@ -12284,13 +13046,14 @@ summary(pred_lake$HAB_DW_Risk_m)
 # Lake HABs-DW Calc - All Possible Lakes
 ```{r}
 
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+rfc_lakeHAZ = rfc_lakeHAZ10
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
 lakeChla_huc12. = unique(subset(lakeChla_huc12,select=-c(Chla,COMID,X,wbCOMID,catCOMID)))
 cyanLake_hu12. = unique(subset(cyanLake_hu12,select=-c(Cyan,COMID,wbCOMID,catCOMID)))
 
-
 PredDataSet = lakeChla_huc12. # preddata_mean, lakeChla_huc12_pws.,
-#PredDataSet2 = preddata_mean
-
 PredDataSet2 = preddata100K_mean
 
 #-------------------------------------------------------------------------------
@@ -12298,17 +13061,17 @@ PredDataSet2 = preddata100K_mean
 rfr_pred = rfc_lakeHAZ # rfc_riverSUSC, rfc_lakeSUSC
 predictData1 = as.data.frame(subset(PredDataSet,select=-c(HUC12)))
 predict1 = predict(rfr_pred,data = predictData1)
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Pred_Lake_HAZ"
 pred_lakeHAZ_all = cbind(PredDataSet$HUC12 ,preds) # Merge back on HUC12s
 names(pred_lakeHAZ_all)[1] = 'HUC12'
 
 #-------------------------------------------------------------------------------
 # Predicted Lake DW Susceptibility
-rfr_pred = rfc_PWS_SUSC # rfc_lakeSUSC, rfc_PWS_SUSC
+rfr_pred = rfc_PWS_SUSC_p # rfc_lakeSUSC, rfc_PWS_SUSC
 predictData3 = as.data.frame(subset(PredDataSet2,select=-c(HUC12)))
 predict1 = predict(rfr_pred,data = predictData3)
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Pred_Lake_SUSC"
 pred_lakeSUSC_all = cbind(PredDataSet2$HUC12 ,preds) # Merge back on HUC12s
 names(pred_lakeSUSC_all)[1] = 'HUC12'
@@ -12337,20 +13100,20 @@ PredDataSet = dataRivers_hu12
 
 #-------------------------------------------------------------------------------
 # Predicted River Hazard
-rfr_pred = rfc_riverHAZ # rfc_riverSUSC, rfc_lakeSUSC
+rfr_pred = rfc_riverHAZ10 # rfc_riverSUSC, rfc_lakeSUSC
 predictData2 = as.data.frame(subset(PredDataSet,select=-c(HUC12)))
 predict1 = predict(rfr_pred,data = predictData2)
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Pred_River_HAZ"
 pred_riverHAZ = cbind(PredDataSet$HUC12 ,preds) # Merge back on HUC12s
 names(pred_riverHAZ)[1] = 'HUC12'
 
 #-------------------------------------------------------------------------------
 # Predicted River DW Susceptibility
-rfr_pred = rfc_PWS_SUSC # rfc_riverSUSC, rfc_PWS_SUSC
+rfr_pred = rfc_PWS_SUSC_p # rfc_riverSUSC, rfc_PWS_SUSC
 predictData2 = as.data.frame(subset(PredDataSet,select=-c(HUC12)))
 predict1 = predict(rfr_pred,data = predictData2)
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Pred_River_SUSC"
 pred_riverSUSC = cbind(PredDataSet$HUC12 ,preds) # Merge back on HUC12s
 names(pred_riverSUSC)[1] = 'HUC12'
@@ -12379,25 +13142,25 @@ PredDataSet = preddata100K_mean_r
 
 #-------------------------------------------------------------------------------
 # Predicted River Hazard
-rfr_pred = rfc_riverHAZ # rfc_riverSUSC, rfc_lakeSUSC
+rfr_pred = rfc_riverHAZ10 # rfc_riverSUSC, rfc_lakeSUSC
 predictData2 = as.data.frame(subset(PredDataSet,select=-c(HUC12)))
 predict1 = predict(rfr_pred,data = predictData2)
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Pred_River_HAZ"
 pred_riverHAZ = cbind(PredDataSet$HUC12 ,preds) # Merge back on HUC12s
 names(pred_riverHAZ)[1] = 'HUC12'
 
 #-------------------------------------------------------------------------------
 # Predicted River DW Susceptibility
-rfr_pred = rfc_PWS_SUSC # rfc_riverSUSC, rfc_PWS_SUSC
+rfr_pred = rfc_PWS_SUSC_p # rfc_riverSUSC, rfc_PWS_SUSC
 predictData2 = as.data.frame(subset(PredDataSet,select=-c(HUC12)))
 predict1 = predict(rfr_pred,data = predictData2)
-preds = as.data.frame(predict1)
+preds = as.data.frame(predict1$predictions[,2])
 names(preds)[1] = "Pred_River_SUSC"
 pred_riverSUSC = cbind(PredDataSet$HUC12 ,preds) # Merge back on HUC12s
 names(pred_riverSUSC)[1] = 'HUC12'
 
-setdiff(names(rfc_PWS_SUSC$variable.importance),colnames(predictData2)) # gives not matching
+setdiff(names(rfc_PWS_SUSC_p$variable.importance),colnames(predictData2)) # gives not matching
 
 #-------------------------------------------------------------------------------
 # Merge
@@ -12419,11 +13182,12 @@ summary(pred_river_all$HAB_DW_Risk_m)
 #--
 
 # MAP PWS Lake HABDW
+* Use HAB_DW_Risk_m for multiplicative and HAB_DW_Risk_s for addative calculations
 ```{r}
 
 #()()()()()()()()()()()()()()()()
 map_title = "HABs-DW Priotization Index\n (HUC12s with Lake PWS)"
-pred_lake$Prediction = pred_lake$HAB_DW_Risk_m
+pred_lake$Prediction = pred_lake$HAB_DW_Risk_s
 #()()()()()()()()()()()()()()()()
 
 
@@ -12438,10 +13202,19 @@ map3 <- map2[order(map2$Prediction),]
 # map3$Prediction = map3$Prediction/max(map3$Prediction)
 summary(map3$Prediction)
 
+#st_geometry(map3) <- "geometry"
+#st_crs(map3) <- 5070
+
+
+ggplot(data = map3) +
+  geom_sf(aes(color = Prediction)) +
+  scale_color_viridis_c() +
+  theme_minimal()
+
 start_time <- Sys.time()
 ggplot() +
-  geom_sf(data = subset(map3,!is.na(Prediction)),
-          mapping = aes(color=Prediction)) +
+  geom_sf(data = subset(map3,!is.na(Prediction)), mapping = aes(color=Prediction)) +
+  #geom_sf(data = subset(map3,!is.na(Prediction)))+
   geom_sf(data=states_conus,fill=NA,color='black')+
   scale_color_viridis(option="plasma",name="Risk Score",
                       limits = c(0, 1))+ # options: viridis, magma, plasma
@@ -12452,6 +13225,11 @@ ggplot() +
   ggtitle(map_title)
 end_time <- Sys.time(); end_time - start_time
 
+
+#saveRDS(map3, file = paste0(shiny_dir ,'PWS_DW_HAB_RISK_Lake_Data.Rds'))
+
+
+
 ```
 
 # MAP PWS River HABDW
@@ -12459,7 +13237,7 @@ end_time <- Sys.time(); end_time - start_time
 
 #()()()()()()()()()()()()()()()()
 map_title = "HABs-DW Priotization Index\n (HUC12s with River PWS)"
-pred_river$Prediction = pred_river$HAB_DW_Risk_m
+pred_river$Prediction = pred_river$HAB_DW_Risk_s
 #()()()()()()()()()()()()()()()()
 
 # Merge on Spatial Data
@@ -12493,7 +13271,7 @@ end_time <- Sys.time(); end_time - start_time
 
 #()()()()()()()()()()()()()()()()
 map_title = "HABs-DW Priotization Index\n (All Possible Lake HU12s)"
-pred_lake_all$Prediction = pred_lake_all$HAB_DW_Risk_m
+pred_lake_all$Prediction = pred_lake_all$HAB_DW_Risk_s
 #()()()()()()()()()()()()()()()()
 
 
@@ -12531,7 +13309,6 @@ end_time <- Sys.time(); end_time - start_time
 map_title = "HABs-DW Priotization Index\n (All Possible River HUC12s)"
 pred_river_all$Prediction = pred_river_all$HAB_DW_Risk_s
 #()()()()()()()()()()()()()()()()
-
 
 
 # Merge on Spatial Data
@@ -12692,6 +13469,7 @@ end_time <- Sys.time(); end_time - start_time
 
 
 # Map Lake Hazard/Susceptibility
+* the "pred_lake" dataframe is generated above and needs to be updated based on the model chosen (e.g., 10 ug/L or 30ug/L chl-a threshold model)
 ```{r}
 
 
@@ -12749,6 +13527,7 @@ end_time <- Sys.time(); end_time - start_time
 ```
 
 # Map River Hazard/Susceptibility
+* the "pred_river" dataframe is generated above and needs to be updated based on the model chosen (e.g., 10 ug/L or 30ug/L chl-a threshold model)
 ```{r}
 
 
@@ -12805,6 +13584,97 @@ end_time <- Sys.time(); end_time - start_time
 
 ```
 
+
+#$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+# CHANGE MAPS
+#$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+* Map how Risk changes when certain variables increase or decrease
+
+# % Change in Lake Hazard Values
+```{r}
+
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+# Choose Model
+rfr_pred = rfc_lakeHAZ30
+#()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+# Choose % change
+pct_chg = 1.50
+
+
+# Subset out variables from prediction dataset
+vars = names(rfr_pred$variable.importance)
+predictData1 = PredDataSet[,vars]
+
+# Apply % change
+predictData1 = predictData1 * pct_chg
+
+
+# Predicted Lake Hazard
+predict1 = predict(rfr_pred,data = predictData1)
+preds = as.data.frame(predict1)
+names(preds)[1] = "Pred_Lake_HAZ"
+pred_lakeHAZ = cbind(PredDataSet$HUC12 ,preds) # Merge back on HUC12s
+names(pred_lakeHAZ)[1] = 'HUC12'
+
+
+```
+
+
+
+# Change in Hazard
+
+# Change in Susceptibility
+
+# Overall Lake PWS Change
+```{r}
+
+
+#()()()()()()()()()()()()()()()()
+map_title = "Change in HABs-DW Priotization Index\n (HUC12s with Lake PWS)"
+pred_lake$Prediction = pred_lake$HAB_DW_Risk_m
+#()()()()()()()()()()()()()()()()
+
+
+
+# Merge on Spatial Data
+map1 = merge(pred_lake,huc12_p[,c('HUC12','geometry')],by='HUC12',all.x=T)
+map2 = map1[complete.cases(map1[,c("Prediction")]),] 
+map2 <- st_as_sf(map2) # added this because the above didn't retain geometry
+map3 <- map2[order(map2$Prediction),]
+
+# Get the range back to 0 to 1
+# map3$Prediction = map3$Prediction/max(map3$Prediction)
+summary(map3$Prediction)
+
+#st_geometry(map3) <- "geometry"
+#st_crs(map3) <- 5070
+
+
+ggplot(data = map3) +
+  geom_sf(aes(color = Prediction)) +
+  scale_color_viridis_c() +
+  theme_minimal()
+
+start_time <- Sys.time()
+ggplot() +
+  geom_sf(data = subset(map3,!is.na(Prediction)), mapping = aes(color=Prediction)) +
+  #geom_sf(data = subset(map3,!is.na(Prediction)))+
+  geom_sf(data=states_conus,fill=NA,color='black')+
+  scale_color_viridis(option="plasma",name="Risk Score",
+                      limits = c(0, 1))+ # options: viridis, magma, plasma
+  theme(panel.background = element_blank())+ # remove grey background
+  theme(axis.text = element_blank())+ # remove axis text
+  theme(axis.ticks = element_blank())+ # remove axis text
+  theme(plot.title = element_text(hjust=0.5))+
+  ggtitle(map_title)
+
+
+```
+
+
+
+
 #$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
 # SHAP ANALYSIS
 #$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
@@ -12824,7 +13694,7 @@ end_time <- Sys.time(); end_time - start_time
 ***SHAP value of 0.1 for Fertilizer means it increased probably of increasing violations by 10% compared to average
 ```{r}
 
-library(fastshap)
+#library(fastshap)
 library(ranger)
 
 #()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
@@ -12882,7 +13752,7 @@ saveRDS(shap_values, file = paste0(shiny_dir ,'SHAP_Values_Hazard_Lake_Chla_10ug
 ***SHAP value of 0.1 for Fertilizer means it increased probably of increasing violations by 10% compared to average
 ```{r}
 
-library(fastshap)
+#library(fastshap)
 library(ranger)
 
 #()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
@@ -12939,7 +13809,7 @@ saveRDS(shap_values, file = paste0(shiny_dir ,'SHAP_Values_Hazard_River_Chla_10u
 ***SHAP value of 0.1 for Fertilizer means it increased probably of increasing violations by 10% compared to average
 ```{r}
 
-library(fastshap)
+#library(fastshap)
 library(ranger)
 
 #()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
@@ -12998,7 +13868,7 @@ saveRDS(shap_values, file = paste0(shiny_dir ,'SHAP_Values_Susceptiblity_Lake_PW
 ***SHAP value of 0.1 for Fertilizer means it increased probably of increasing violations by 10% compared to average
 ```{r}
 
-library(fastshap)
+#library(fastshap)
 library(ranger)
 
 #()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
